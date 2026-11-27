@@ -63,27 +63,35 @@ git clone https://github.com/alessandrobrunoh/trama.git
 cd trama
 ```
 
-Install dependencies:
+Install dependencies (web app) and start the API, a Rust service in `server-rs/` that needs PostgreSQL:
 
 ```bash
 npm install
-```
-
-Start development:
-
-```bash
-npm run dev
+docker compose -f server-rs/docker-compose.dev.yml up -d --wait   # PostgreSQL on localhost:5435
+cp server-rs/.env.example server-rs/.env
+(cd server-rs && cargo run)                                         # http://localhost:3000/api
+npm start                                                           # http://localhost:4300
 ```
 
 ## Quality checks
 
-Before submitting a pull request, run:
+Before submitting a pull request, run the checks of the area you changed.
+
+Web app (`src/`):
 
 ```bash
-npm run typecheck
-npm run test
-npm run lint
+npm test
 npm run build
+```
+
+API (`server-rs/`, see `.github/workflows/api-ci.yml`):
+
+```bash
+cd server-rs
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace -- --test-threads=4   # database tests use TEST_DATABASE_URL
+cd ../e2e && npm ci && npm run e2e           # black-box suite against the built API
 ```
 
 If your change affects behavior, add or update tests where practical.

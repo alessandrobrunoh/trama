@@ -36,7 +36,7 @@ The remaining crates are one per domain (`ai`, `artifacts`, `attention`, `commen
 ## Running
 
 ```sh
-docker compose up -d          # development PostgreSQL (service delta-postgres, host port 5435)
+docker compose -f docker-compose.dev.yml up -d --wait   # dev PostgreSQL (delta-postgres, port 5435)
 cp .env.example .env          # every variable is documented there; the defaults work as they are
 cargo run                     # creates the database if missing, migrates, seeds the demo, serves on :3000
 ```

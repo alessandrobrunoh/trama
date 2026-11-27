@@ -1,8 +1,9 @@
 # Trama API
 
-REST + SSE backend (NestJS 12, TypeORM, Postgres 18). Everything lives under the `/api` prefix. Entity shapes are defined in
-[`contracts/domain.ts`](../contracts/domain.ts) (synced to `src/contracts/domain.ts`); this file documents routes, auth and behaviour.
-Architecture and extension points: [ARCHITECTURE.md](./ARCHITECTURE.md).
+REST + SSE backend (Rust, Axum, SeaORM, Postgres 18). Everything lives under the `/api` prefix. Entity shapes are defined in
+[`contracts/domain.ts`](../../contracts/domain.ts) (mirrored in Rust by `server-rs/crates/contracts`); this file documents routes, auth and behaviour.
+Outside production the same routes are described by the generated OpenAPI document (`/api/openapi.json`) and a reference at `/api/docs`.
+Architecture and extension points: [architecture.md](./architecture.md).
 
 Dev server: `http://localhost:3000/api` (`PORT` to change). Demo login after first boot: **demo@trama.dev / trama-demo** (workspace slug `acme`).
 
@@ -226,7 +227,7 @@ Public view — `GET /api/public/views/:token` (**unauthenticated**, no query st
 
 ### MCP
 
-Not part of this server. The MCP server is the separate Rust crate in [`mcp/`](../mcp/README.md): it forwards each client's `Bearer trm_…` key to this REST API, which stays the only authority. The `trama` CLI in [`cli/`](../cli/README.md) offers the same commands.
+Not part of this server. The MCP server is the separate Rust crate in [`mcp/`](../../mcp/README.md): it forwards each client's `Bearer trm_…` key to this REST API, which stays the only authority. The `trama` CLI in [`cli/`](../../cli/README.md) offers the same commands.
 
 ## Events (activity log + live updates)
 
@@ -239,7 +240,7 @@ Not part of this server. The MCP server is the separate Rust crate in [`mcp/`](.
 
 ## Configuration
 
-`PORT` (3000), `DATABASE_URL` (default `postgres://delta:delta@localhost:5435/trama`; the database is created on boot if missing), `CORS_ORIGIN` (comma-separated), `NODE_ENV`, `SEED_DEMO`, `DEMO_LOGIN` (`1`/`true`/`yes`/`on` or `0`/`false`/`no`/`off`; unset shows the sign-in demo panel outside production and hides it in production), `SECRETS_KEY` (AES key material for integration secrets). See `.env.example`.
+`PORT` (3000), `DATABASE_URL` (default `postgres://delta:delta@localhost:5435/trama`; the database is created on boot if missing), `CORS_ORIGIN` (comma-separated), `NODE_ENV`, `SEED_DEMO`, `DEMO_LOGIN` (`1`/`true`/`yes`/`on` or `0`/`false`/`no`/`off`; unset shows the sign-in demo panel outside production and hides it in production), `TRAMA_ENCRYPTION_KEY` (AES key material for integration secrets; the legacy `NABLA_ENCRYPTION_KEY` and `SECRETS_KEY` are still read). See `server-rs/.env.example`; every variable is parsed in `server-rs/crates/core/src/config.rs`.
 
 `GET /api/config` (unauthenticated) returns `{ demoLogin: boolean }` for the sign-in page.
 
@@ -281,7 +282,7 @@ Connections to GitHub, GitLab (including GitHub Enterprise / self-hosted GitLab)
 
 ## Imports and external links — `/w/:slug/imports` (`manageIntegrations`, admin) and `/tasks/:idOrKey/external-ref`
 
-Trama can sit next to GitHub Issues and Linear instead of replacing them. Everything is **read-only toward the tracker**: nothing is ever written back, and only `query` documents are sent to Linear. Every outbound call goes through the SSRF guard (`common/safe-fetch.ts`); the only hosts contacted are `api.github.com`, `api.linear.app` and a GitHub Enterprise host an admin configured. Tokens are encrypted at rest (AES-256-GCM, `TRAMA_ENCRYPTION_KEY`), used server-side only and **never returned or logged**; anything stored from a provider error (job errors, `lastError`) is scrubbed of the token.
+Trama can sit next to GitHub Issues and Linear instead of replacing them. Everything is **read-only toward the tracker**: nothing is ever written back, and only `query` documents are sent to Linear. Every outbound call goes through the SSRF guard (`trama_common::safe_fetch`); the only hosts contacted are `api.github.com`, `api.linear.app` and a GitHub Enterprise host an admin configured. Tokens are encrypted at rest (AES-256-GCM, `TRAMA_ENCRYPTION_KEY`), used server-side only and **never returned or logged**; anything stored from a provider error (job errors, `lastError`) is scrubbed of the token.
 
 **Credentials** — `GET /imports/credentials`, `POST /imports/credentials { provider: github|linear, token, baseUrl? }` (the token is checked against the tracker, `400` when rejected; the same account is updated, not duplicated; `baseUrl` is GitHub Enterprise only), `DELETE /imports/credentials/:id` (`204`). Rows are `{ id, provider, account, baseUrl?, createdAt, lastUsedAt? }`. A public GitHub repository needs no credential (60 requests an hour); for GitHub you can also pass `connectionId` of an existing GitHub integration connection instead of `credentialId`. Linear always needs a credential (a personal API key).
 

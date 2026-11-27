@@ -49,7 +49,7 @@ All settings live in `.env` (the compose file maps them to the containers).
 | `TRAMA_TRUST_PROXY` | `1` | Proxy hops in front of the API, used to see real client addresses for rate limiting. `1` is the bundled Caddy. Behind Cloudflare or a cloud load balancer as well, use `2`. Wrong values make every client share one address |
 | `TRAMA_ENCRYPTION_KEY` | required | Back it up with the database. Changing it makes stored integration secrets unreadable |
 | `SMTP_URL`, `MAIL_FROM` | empty | `smtps://user:pass@host:465` or `smtp://user:pass@host:587`. Empty: invitations are not emailed, the link is shown in the UI |
-| `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | empty | Optional AI suggestions and assistant, any OpenAI-compatible API. Empty: off. See [server/AI.md](../server/AI.md) |
+| `AI_API_URL`, `AI_API_KEY`, `AI_MODEL` | empty | Optional AI suggestions and assistant, any OpenAI-compatible API. Empty: off. See [server-rs/docs/ai.md](../server-rs/docs/ai.md) |
 | `VAPID_*` | empty | Optional browser push (`npx web-push generate-vapid-keys`) |
 | `PUBLIC_ROADMAP_VIEW_TOKEN`, `PUBLIC_CHANGELOG_VIEW_TOKEN` | empty | Optional public pages backed by link-shared views; set each to its Shared View token |
 | `TRAMA_VERSION` | `latest` | Image tag of the three Trama images |
@@ -74,6 +74,11 @@ docker compose -f docker-compose.selfhost.yml up -d --wait
 Check the release notes for the new tag first. Releases are published when a `vX.Y.Z` tag is pushed, as
 `ghcr.io/alessandrobrunoh/trama-frontend`, `trama-server` and `trama-mcp` for `linux/amd64` and `linux/arm64`
 (tags `X.Y.Z`, `X.Y` and, for stable releases, `latest`).
+
+**Coming from a release that ran the NestJS API.** `trama-server` is now the Rust API, under the same image name, port
+(3000), healthcheck, environment variables and database. Nothing in `.env` or the compose file changes: pull the new
+tag and `up -d`. On first boot it adopts the existing schema as is (session cookies, API tokens and encrypted
+integration secrets keep working). Back up first: an older image cannot read a schema a later release has changed.
 
 ## Back up and restore
 
@@ -131,14 +136,14 @@ docker compose -f docker-compose.selfhost.yml up -d
 Every container has a healthcheck, so `docker compose -f docker-compose.selfhost.yml ps` shows `healthy` when the
 stack is up. The API answers `GET /api/health` (database included). Logs: `docker compose -f docker-compose.selfhost.yml logs -f api`.
 
-## Compared with `server/docker-compose.yml`
+## Compared with `server-rs/docker-compose.yml`
 
-`server/docker-compose.yml` is the project author's own deployment and is kept as is.
+`server-rs/docker-compose.yml` is the project author's own deployment and is kept as is.
 
-| | `docker-compose.selfhost.yml` | `server/docker-compose.yml` |
+| | `docker-compose.selfhost.yml` | `server-rs/docker-compose.yml` |
 |---|---|---|
 | Routing and TLS | Bundled Caddy, any domain | Traefik on an external `proxy` network, fixed domain and labels |
 | Postgres user / password | `trama` / required, no default | `delta` / `POSTGRES_PASSWORD` required |
-| Configuration | One `.env` next to the file | `../.env` and `server/.env.production` |
+| Configuration | One `.env` next to the file | `../.env` and `server-rs/.env.production` |
 | Images | Pulled only, pinned with `TRAMA_VERSION` | Pulled `:latest` or built locally |
 | Postgres volume | `trama-pgdata` | `delta-pgdata` (do not mix the two) |

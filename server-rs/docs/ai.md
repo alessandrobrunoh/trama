@@ -2,7 +2,8 @@
 
 ## Configuration
 
-Set these values in `server/.env` (or in the deployed API process environment):
+Set these values in `server-rs/.env` (or in the deployed API process environment). The code is in
+`server-rs/crates/ai`:
 
 ```dotenv
 AI_API_URL=https://your-provider.example/v1
@@ -48,7 +49,7 @@ applies), gives the model the tools that token allows, and deletes the token whe
 
 - Withheld from the model whatever the user's role: API tokens, member changes, integration and webhook
   changes, workspace deletion, and the generic `api_request` tool.
-- Caps per reply: 8 model steps, 20 tool calls, 10 changes. Per user: 200 changes per day
+- Caps per reply: 12 model steps, 20 tool calls, 10 changes, and a 120 second deadline. Per user: 200 changes per day
   (`AI_ASSISTANT_MAX_WRITES_PER_DAY`, counted per API process, so it resets on restart). The temporary token
   adds burst caps (20 changes and 120 requests per minute). Over a cap the tool answers with an error and the
   model is told to stop and ask the user.
@@ -70,8 +71,9 @@ Settings displays the unavailable state and official access information. It does
 not simulate a connection, accept pasted ChatGPT session tokens, or launch an
 unsupported login flow.
 
-For Grok Build, install the official CLI in the API runtime (`npm install -g
-@xai-official/grok`) and set `GROK_CLI_PATH` (usually `grok`) and
+For Grok Build, install the official CLI in the API runtime (the `trama-server`
+image does not ship it: build an image on top of it that installs the CLI, which
+needs Node.js) and set `GROK_CLI_PATH` (usually `grok`) and
 `GROK_HOME_DIR` to a private persistent volume. Each Trama account receives a
 separate home directory beneath that path. Settings starts `grok login
 --device-auth`, shows the one-time device code, and polls for completion. When
@@ -100,7 +102,8 @@ Official references checked on 2026-10-08:
 - `GET /api/w/:slug/ai/status`
 - `POST /api/w/:slug/ai/supergrok/login` and `DELETE /api/w/:slug/ai/supergrok/login`
 - `POST /api/w/:slug/ai/suggestions`: `{ kind, title, description }`
-- `POST /api/w/:slug/ai/chat`: `{ messages, context? }`
+- `POST /api/w/:slug/ai/chat`: `{ messages, context? }`, and `POST /api/w/:slug/ai/chat/stream` for the same reply as server-sent events
+- `POST /api/w/:slug/projects/:id/ai/:kind`: project summary, tasks to add and risks
 
 Endpoints require a human browser session and existing workspace membership.
 The normal session CSRF checks apply. Context never includes credentials or whole
