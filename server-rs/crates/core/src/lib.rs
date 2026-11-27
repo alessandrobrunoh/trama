@@ -1,7 +1,8 @@
 //! Shared foundation of the Trama API.
 //!
-//! Every module crate builds on these pieces so the Rust server answers exactly like the NestJS
-//! API it replaces: the same error bodies, ids, timestamps and input checks.
+//! Every module crate builds on these pieces so the whole API answers uniformly: the same error
+//! bodies (in the NestJS `HttpException` shape the clients expect), ids, timestamps and input
+//! checks.
 
 pub mod config;
 pub mod db;

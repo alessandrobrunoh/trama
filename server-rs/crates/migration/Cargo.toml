@@ -1,6 +1,6 @@
 [package]
 name = "trama-migration"
-description = "Schema migrations of the Trama database, starting from the NestJS baseline."
+description = "Schema migrations of the Trama database, a baseline of the frozen TypeORM schema plus the SeaORM migrations added since."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

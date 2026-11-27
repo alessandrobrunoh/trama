@@ -1,11 +1,16 @@
-//! Baseline: the schema as left by the NestJS migrations up to [`LAST_TYPEORM_MIGRATION`].
+//! Baseline: the schema as the TypeORM migrations of the former NestJS API left it, up to
+//! [`LAST_TYPEORM_MIGRATION`]. That chain is frozen; every later change is a SeaORM migration
+//! registered after this one in [`crate::Migrator`].
 //!
-//! * Empty database: runs `baseline.sql`, which also records the TypeORM migrations as applied so
-//!   the NestJS API does not run them again.
-//! * Database built by the NestJS API that has applied [`LAST_TYPEORM_MIGRATION`]: adopted as is.
-//!   Later TypeORM migrations are fine; the NestJS API owns the schema until the hand-over.
-//! * Anything else (an older NestJS schema, or tables without TypeORM's bookkeeping): refused,
-//!   because running the baseline there would fail half-way or hide drift.
+//! * Empty database: runs `baseline.sql`, which also fills TypeORM's `migrations` table up to
+//!   [`LAST_TYPEORM_MIGRATION`], so the schema looks the same whether it was created here or by
+//!   NestJS.
+//! * Database a NestJS release migrated to [`LAST_TYPEORM_MIGRATION`]: adopted as is, nothing is
+//!   changed.
+//! * Anything else (a database an older NestJS release left behind, or tables without TypeORM's
+//!   bookkeeping): refused, because running the baseline there would fail half-way or hide
+//!   drift. An older NestJS database must first be brought to [`LAST_TYPEORM_MIGRATION`] with
+//!   the last NestJS release.
 
 use sea_orm_migration::prelude::*;
 use sea_orm_migration::sea_orm::{ConnectionTrait, DbBackend, Statement};
@@ -20,8 +25,8 @@ const BASELINE_SQL: &str = include_str!("baseline.sql");
 pub enum Found {
     /// No tables: the baseline creates the schema.
     Empty,
-    /// Built by the NestJS migrations up to the baseline or later: nothing to do.
-    NestSchema,
+    /// Built by the TypeORM migrations up to [`LAST_TYPEORM_MIGRATION`]: nothing to do.
+    TypeormSchema,
 }
 
 /// See the module documentation.
@@ -37,8 +42,8 @@ impl MigrationTrait for Migration {
                 db.execute_unprepared(BASELINE_SQL).await?;
                 tracing::info!("created the schema from the baseline");
             }
-            Found::NestSchema => {
-                tracing::info!("adopted the schema built by the NestJS migrations");
+            Found::TypeormSchema => {
+                tracing::info!("adopted the schema built by the TypeORM migrations");
             }
         }
         Ok(())
@@ -77,7 +82,8 @@ pub async fn inspect(db: &impl ConnectionTrait) -> Result<Found, DbErr> {
     if !has_typeorm {
         return Err(DbErr::Migration(
             "the database has tables but no TypeORM `migrations` table; refusing to apply the \
-             baseline over an unknown schema"
+             baseline over an unknown schema (a database from an older NestJS release must first \
+             be brought to the final TypeORM migration with the last NestJS release)"
                 .to_owned(),
         ));
     }
@@ -90,11 +96,12 @@ pub async fn inspect(db: &impl ConnectionTrait) -> Result<Found, DbErr> {
     .await?
         > 0;
     if applied {
-        Ok(Found::NestSchema)
+        Ok(Found::TypeormSchema)
     } else {
         Err(DbErr::Migration(format!(
-            "the NestJS migrations have not reached {LAST_TYPEORM_MIGRATION}; start the NestJS \
-             API once (it migrates on boot), then start this one"
+            "this database predates the TypeORM migration {LAST_TYPEORM_MIGRATION}; bring it \
+             there with the last NestJS release first (run that release once, it migrates on \
+             boot), then start this API"
         )))
     }
 }

@@ -3,7 +3,7 @@
 //! Tests that need PostgreSQL read only `TEST_DATABASE_URL` (from the environment or
 //! `server-rs/.env`) and never `DATABASE_URL`. Each [`TestDb`] is a new database named
 //! `trama_rs_test_<random>` on that server, dropped by [`TestDb::drop`]. The database named in the
-//! URL itself is never touched, so it is safe to reuse the NestJS e2e setting.
+//! URL itself is never touched, so it can point at any database server you use for development.
 //!
 //! When `TEST_DATABASE_URL` is unset the fixture returns `None` and the test should return early:
 //! `cargo test` passes without a database.

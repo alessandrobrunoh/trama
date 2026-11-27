@@ -1,5 +1,17 @@
-//! Versioned demo fixture export of the NestJS seed. Not called from startup until its
-//! database behavior has been verified against the migration baseline.
+//! The demo workspace seeded into an empty database at startup (see [`seed_if_empty`]).
+//!
+//! `fixtures/demo-seed-v1.json` is the source of truth for the demo data; there is no generator.
+//! To change the demo, edit the JSON by hand and keep it consistent:
+//!
+//! * `data` is the seed with the mock activity history and `withoutMockHistory` the one without
+//!   (`SEED_MOCK_HISTORY=false`); both must hold every group `validate` requires, so a change
+//!   to a record usually goes into both.
+//! * Ids are stable strings (`in_...`, `pj_...`, `usr_...`) and rows refer to each other by them.
+//!   Keep existing ids as they are: the e2e specs, the docs and saved links depend on them.
+//!   `validate` rejects dangling references and the unit tests below run it on the fixture.
+//! * Dates are written relative to `fixtureTime`; at seed time every date field is shifted by
+//!   the time elapsed since then, so the data keeps the age it was written with.
+//! * The fixture must not contain credentials: the demo password is hashed at runtime.
 
 use chrono::{DateTime, Duration, Utc};
 use sea_orm::{
@@ -11,12 +23,12 @@ use serde_json::{Map, Value, json};
 const FIXTURE: &str = include_str!("../fixtures/demo-seed-v1.json");
 const DEMO_PASSWORD: &str = "trama-demo";
 
-/// Validated, credential-free canonical Nest seed.
+/// The parsed demo fixture (credential-free; see the module documentation).
 pub fn fixture() -> Result<Value, serde_json::Error> {
     serde_json::from_str(FIXTURE)
 }
 
-/// Load the canonical demo fixture transactionally. The demo password is hashed at runtime;
+/// Load the demo fixture transactionally. The demo password is hashed at runtime;
 /// no password or PHC hash is stored in the fixture.
 ///
 /// # Errors
@@ -96,7 +108,7 @@ pub async fn load(
     Ok(())
 }
 
-/// Apply the startup guard without wiring it into the server yet.
+/// The startup guard: seeds the demo workspace into an empty database.
 ///
 /// Returns `true` only when the empty database was seeded. Production and explicitly disabled
 /// seeding return `false`; a nonempty database is always left unchanged.

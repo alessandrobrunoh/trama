@@ -110,7 +110,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let importer = trama_importers::spawn(&state);
     let importer_state = state.clone();
     // closing or reopening a task that a two-way routing rule created does the same on the host
-    // (NestJS has no switch for it: `TwoWaySyncService` always listens)
+    // (there is no switch for it: the two-way sync always listens)
     let two_way_sync = trama_routing::outbound::spawn(&state);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr).await?;

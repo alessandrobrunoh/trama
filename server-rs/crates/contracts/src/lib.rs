@@ -1,8 +1,8 @@
 //! The Trama domain contract in Rust: the wire types and pure rules of `contracts/domain.ts`.
 //!
-//! `contracts/domain.ts` is the single source of truth shared by the NestJS API, the Angular
-//! client, the `trama` CLI and the MCP server. This crate is its Rust form, so every module crate
-//! answers with the same JSON and applies the same rules:
+//! `contracts/domain.ts` is the single source of truth shared by the Angular client, the `trama`
+//! CLI and the MCP server. This crate is its Rust form, kept in step with it by hand, so every
+//! module crate answers with the same JSON and applies the same rules:
 //!
 //! * **Wire types** (`Issue`, `Project`, `Membership`, `WorkspaceSnapshot`, …) are serde structs
 //!   with camelCase field names. Optional TS fields (`foo?: T`) are `Option<T>` that are omitted
@@ -24,12 +24,12 @@
 //!   [`projects::unique_project_key`], … Functions that normalize stored or client JSON take
 //!   `&serde_json::Value`, exactly like the TS ones take `unknown`.
 //!
-//! Besides `domain.ts`, the crate holds pure rules NestJS keeps next to a module but several
-//! modules use: the status lookups of `server/src/status` ([`status::load_status_catalog`],
-//! [`status::require_status`], [`status::status_filter_ids`]), the saved-view label rewrite of
-//! `server/src/labels` ([`labels::rewrite_label_filters`]), who may remove or demote whom
-//! ([`member_rules`]), which people a project-limited caller sees ([`people_scope`]) and
-//! constants imported across folders ([`common::ASSISTANT_TOKEN_NAME`]).
+//! Besides `domain.ts`, the crate holds pure rules that belong to no single module because
+//! several use them: the status lookups ([`status::load_status_catalog`],
+//! [`status::require_status`], [`status::status_filter_ids`]), the saved-view label rewrite
+//! ([`labels::rewrite_label_filters`]), who may remove or demote whom ([`member_rules`]), which
+//! people a project-limited caller sees ([`people_scope`]) and constants shared across crates
+//! ([`common::ASSISTANT_TOKEN_NAME`]).
 //!
 //! ```
 //! use trama_contracts::roles::{role_has_capability, Capability};

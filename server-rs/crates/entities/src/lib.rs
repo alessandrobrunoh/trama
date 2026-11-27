@@ -1,7 +1,8 @@
 //! SeaORM entities for every table of the Trama database, one module per table.
 //!
 //! Generated with `sea-orm-cli generate entity --ignore-tables migrations --with-serde none`
-//! from a database built by `trama-migration`'s baseline. Hand edits:
+//! from a database built by `trama-migration` (see "Changing the schema" in `server-rs/README.md`
+//! for when and how to regenerate or hand-edit them). Hand edits:
 //!
 //! * `issues::Relation::SelfRef`: the generator mangles the composite
 //!   `("workspaceId", "parentId") → ("workspaceId", "id")` foreign key.

@@ -1,12 +1,11 @@
 name: Contracts
 
-# contracts/domain.ts is the source of truth; scripts/sync-contracts.mjs copies it into the server and the
-# client. A hand edit of a copy, or a change to the source without a sync, fails here.
+# contracts/domain.ts is the source of truth; scripts/sync-contracts.mjs copies it into the Angular
+# client. A hand edit of the copy, or a change to the source without a sync, fails here.
 on:
   pull_request:
     paths:
       - 'contracts/**'
-      - 'server/src/contracts/**'
       - 'src/app/core/contracts/**'
       - 'scripts/sync-contracts.mjs'
       - '.github/workflows/contracts-ci.yml'
@@ -14,7 +13,6 @@ on:
     branches: [main]
     paths:
       - 'contracts/**'
-      - 'server/src/contracts/**'
       - 'src/app/core/contracts/**'
       - 'scripts/sync-contracts.mjs'
       - '.github/workflows/contracts-ci.yml'
@@ -39,7 +37,7 @@ jobs:
       - run: node scripts/sync-contracts.mjs
       - name: Fail if the sync changed anything
         run: |
-          if ! git diff --exit-code -- server/src/contracts src/app/core/contracts; then
+          if ! git diff --exit-code -- src/app/core/contracts; then
             echo "::error::Contract copies are out of date. Run 'node scripts/sync-contracts.mjs' and commit the result."
             exit 1
           fi

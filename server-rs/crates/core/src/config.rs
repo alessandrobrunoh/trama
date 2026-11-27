@@ -1,12 +1,12 @@
 //! Process configuration read from the environment.
 //!
-//! Every variable the NestJS server reads is read here once, with the same name, default and
-//! parsing quirks, so one `.env` serves both APIs while routes move from NestJS to Rust (see
-//! `server/.env.example`). Modules read [`Config`] from `AppState::config` instead of the
-//! environment.
+//! Every environment variable of the server is read here once (the sample values are in
+//! `server-rs/.env.example`). Modules read [`Config`] from `AppState::config` instead of the
+//! environment. The names, defaults and parsing quirks are those the former NestJS API had, so
+//! existing deployments keep working unchanged.
 //!
-//! Most text values are trimmed and an empty value counts as unset, as they do in NestJS. The
-//! exceptions are noted on the field: they reproduce a NestJS check that compares the raw value.
+//! Most text values are trimmed and an empty value counts as unset. The exceptions are noted on
+//! the field: they keep a check that compares the raw value.
 
 use std::collections::HashSet;
 use std::fmt;
