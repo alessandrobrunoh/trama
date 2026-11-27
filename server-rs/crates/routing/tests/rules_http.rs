@@ -402,6 +402,36 @@ async fn postgres_routes_scope_rules_and_enforce_crud_permissions() {
     assert_eq!(status, StatusCode::OK, "{updated}");
     assert_eq!(updated["direction"], "two_way", "{updated}");
     assert_eq!(updated["filters"]["labels"][0], "bug");
+
+    // Items the rule already placed keep following their task after its filters change.
+    let mut reopened = candidate.clone();
+    reopened.labels = vec!["docs".to_owned()];
+    let followed = trama_routing::inbound::route_issue(
+        &state,
+        "ic_route_test",
+        trama_contracts::common::GitProvider::Github,
+        &repo,
+        &reopened,
+    )
+    .await
+    .unwrap();
+    assert_eq!(followed.status, trama_routing::inbound::RoutedIssueStatus::Updated);
+    assert_eq!(followed.key, routed.key);
+    let task =
+        trama_issues::service::get(db, workspace_id, routed.key.as_deref().unwrap()).await.unwrap();
+    assert_eq!(task.status, "todo");
+    let unlabeled_pr = trama_routing::inbound::route_pull_request(
+        &state,
+        "ic_route_test",
+        trama_contracts::common::GitProvider::Github,
+        &repo,
+        &pull_request,
+        &trama_integrations::ItemMeta { labels: vec!["docs".to_owned()], milestone: None },
+    )
+    .await
+    .unwrap();
+    assert_eq!(unlabeled_pr.key, placed.key);
+
     let (status, _) = send(
         &app,
         Method::PATCH,

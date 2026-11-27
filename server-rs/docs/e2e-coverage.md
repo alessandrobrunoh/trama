@@ -137,11 +137,8 @@ Crate tests: `crates/events/tests/relay.rs`. Whole stack: `tests/live_relay.rs` 
   access of a narrowed person already holds their role's grants, so `canWrite` is true for a
   `member` narrowed to one project; `crates/routing/tests/rules_http.rs` expected 403 for that
   person and now expects the 404 NestJS gives (they have no usable connection of their own).
-
-## Not covered by any spec case
-
-- Inbound routing in `crates/routing/src/inbound.rs` resolves the rule first and then looks up
-  the item it already placed; NestJS looks the item up first (through the connection's rules)
-  and follows it even when the rule's filters no longer match. A closed event for a task placed
-  earlier is therefore ignored by Rust if the rule's labels were edited since. No `it(...)` of
-  the six suites exercises this, so it was left as is.
+- Inbound routing resolved the rule first and then looked up the item it had already placed;
+  NestJS looks the item up first (through the connection's rules, dropping claims abandoned for
+  five minutes) and follows it even when the rule's filters no longer match. No spec case
+  exercises this; `crates/routing/tests/rules_http.rs` now does (an issue and a pull request
+  placed before the rule's labels changed keep following their task).
