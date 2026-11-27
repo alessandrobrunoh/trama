@@ -1,0 +1,101 @@
+import { Client, TokenClient, createTestApp, type TestApp } from '../support/app.js';
+
+describe('workspaces, RBAC and tenancy', () => {
+  let app: TestApp;
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+  afterAll(() => app.close());
+
+  async function setup() {
+    const owner = await Client.signup(app.getHttpServer(), 'Olivia Owner');
+    const ws = (await owner.client.post('/api/workspaces', { name: 'RBAC Co' }).expect(201)).body;
+    const slug: string = ws.slug;
+    const roles = {} as Record<'admin' | 'member' | 'viewer', Client>;
+    for (const role of ['admin', 'member', 'viewer'] as const) {
+      const u = await Client.signup(app.getHttpServer(), role);
+      await owner.client.post(`/api/w/${slug}/members`, { email: u.email, role }).expect(201);
+      roles[role] = u.client;
+    }
+    return { owner, ws, slug, ...roles, ownerUserId: owner.user.id };
+  }
+
+  it('creator becomes owner; workspaces list shows my role', async () => {
+    const { owner, slug, ws, ownerUserId } = await setup();
+    expect(ws.primaryOwnerId).toBe(ownerUserId);
+    const mine = (await owner.client.get('/api/workspaces').expect(200)).body;
+    expect(mine.find((w: { slug: string }) => w.slug === slug).role).toBe('owner');
+  });
+
+  it('viewer is read-only (403 on writes, 200 on reads)', async () => {
+    const { viewer, owner, slug } = await setup();
+    const issue = (await owner.client.post(`/api/w/${slug}/tasks`, { kind: 'bug', title: 'Visible' }).expect(201)).body;
+    await viewer.get(`/api/w/${slug}/snapshot`).expect(200);
+    await viewer.get(`/api/w/${slug}/tasks`).expect(200);
+    await viewer.post(`/api/w/${slug}/tasks`, { kind: 'bug', title: 'Nope' }).expect(403);
+    await viewer.post(`/api/w/${slug}/comments`, { subject: { type: 'issue', id: issue.id }, body: 'hi' }).expect(403);
+  });
+
+  it('member writes domain entities but cannot manage agents or members', async () => {
+    const { member, slug } = await setup();
+    await member.post(`/api/w/${slug}/tasks`, { kind: 'bug', title: 'Ok' }).expect(201);
+    await member.post(`/api/w/${slug}/agents`, { name: 'Bot', provider: 'codex' }).expect(403);
+    await member.post(`/api/w/${slug}/members`, { email: 'x@y.dev', role: 'viewer' }).expect(403);
+    await member.patch(`/api/w/${slug}`, { name: 'Renamed' }).expect(403);
+  });
+
+  it('admin manages agents/members but cannot delete the workspace; only owner can', async () => {
+    const { admin, owner, slug } = await setup();
+    await admin.post(`/api/w/${slug}/agents`, { name: 'Bot', provider: 'codex' }).expect(201);
+    await admin.patch(`/api/w/${slug}`, { name: 'Renamed' }).expect(200);
+    await admin.delete(`/api/w/${slug}`, { confirm: slug }).expect(403);
+    // the owner must repeat the slug or name
+    await owner.client.delete(`/api/w/${slug}`).expect(400);
+    await owner.client.delete(`/api/w/${slug}`, { confirm: 'not-this-one' }).expect(400);
+    await owner.client.delete(`/api/w/${slug}`, { confirm: slug }).expect(204);
+    await owner.client.get(`/api/w/${slug}`).expect(404);
+  });
+
+  it('isolates workspaces: other tenants get 404 on everything, ids do not leak across', async () => {
+    const a = await setup();
+    const b = await setup();
+    const issueA = (await a.owner.client.post(`/api/w/${a.slug}/tasks`, { kind: 'bug', title: 'Secret' }).expect(201)).body;
+    await b.owner.client.get(`/api/w/${a.slug}/snapshot`).expect(404);
+    await b.owner.client.get(`/api/w/${a.slug}/tasks`).expect(404);
+    await b.owner.client.post(`/api/w/${a.slug}/tasks`, { kind: 'bug', title: 'x' }).expect(404);
+    await b.owner.client.get(`/api/w/${b.slug}/tasks/${issueA.id}`).expect(404);
+    await b.owner.client.get(`/api/w/${b.slug}/tasks/${issueA.key}`).expect(404);
+    // a token of workspace B does not open workspace A either
+    const tk = (await b.owner.client.post(`/api/w/${b.slug}/tokens`, { name: 't' }).expect(201)).body;
+    await new TokenClient(app.getHttpServer(), tk.secret).get(`/api/w/${a.slug}/snapshot`).expect(404);
+  });
+
+  it('members: role changes, cannot remove or demote the last owner', async () => {
+    const { owner, admin, member, slug, ownerUserId } = await setup();
+    const members = (await owner.client.get(`/api/w/${slug}/members`).expect(200)).body;
+    const ownerMembership = members.find((m: { userId: string }) => m.userId === ownerUserId);
+    const memberMembership = members.find((m: { role: string }) => m.role === 'member');
+    expect(members[0].user.email).toBeDefined();
+    expect(members[0].user.passwordHash).toBeUndefined();
+
+    await owner.client.patch(`/api/w/${slug}/members/${memberMembership.id}`, { role: 'admin' }).expect(200);
+    await owner.client.patch(`/api/w/${slug}/members/${ownerMembership.id}`, { role: 'admin' }).expect(409);
+    await owner.client.delete(`/api/w/${slug}/members/${ownerMembership.id}`).expect(409);
+    // admin cannot grant owner or touch the owner
+    await admin.patch(`/api/w/${slug}/members/${memberMembership.id}`, { role: 'owner' }).expect(403);
+    await admin.delete(`/api/w/${slug}/members/${ownerMembership.id}`).expect(403);
+    // existing users only
+    await owner.client.post(`/api/w/${slug}/members`, { email: 'nobody@nowhere.dev', role: 'member' }).expect(404);
+    await owner.client.post(`/api/w/${slug}/members`, { email: members[1].user.email, role: 'member' }).expect(409);
+    // promote a second owner: the creator still cannot step down or leave until ownership is transferred
+    await owner.client.patch(`/api/w/${slug}/members/${memberMembership.id}`, { role: 'owner' }).expect(200);
+    await owner.client.patch(`/api/w/${slug}/members/${ownerMembership.id}`, { role: 'admin' }).expect(409);
+    await owner.client.delete(`/api/w/${slug}/members/${ownerMembership.id}`).expect(409);
+    // the second owner can neither demote nor remove the creator
+    await member.patch(`/api/w/${slug}/members/${ownerMembership.id}`, { role: 'admin' }).expect(403);
+    await member.delete(`/api/w/${slug}/members/${ownerMembership.id}`).expect(403);
+    // after a transfer the former creator can step down
+    await owner.client.post(`/api/w/${slug}/transfer-ownership`, { membershipId: memberMembership.id }).expect(200);
+    await owner.client.patch(`/api/w/${slug}/members/${ownerMembership.id}`, { role: 'admin' }).expect(200);
+  });
+});
