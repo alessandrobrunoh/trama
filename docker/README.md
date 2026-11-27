@@ -3,7 +3,7 @@
 | Image | Source | Base | Size | Serves |
 |---|---|---|---|---|
 | `ghcr.io/alessandrobrunoh/trama-frontend` | `Dockerfile` (repo root) | nginx-unprivileged (alpine) | ~55 MB | the Angular app, port 8080 |
-| `ghcr.io/alessandrobrunoh/trama-server` | `server/Dockerfile` | node:22-bookworm-slim | ~270 MB | the API, port 3000 |
+| `ghcr.io/alessandrobrunoh/trama-server` | `server-rs/Dockerfile` | debian:bookworm-slim | ~165 MB | the API (Rust), port 3000 |
 | `ghcr.io/alessandrobrunoh/trama-mcp` | `mcp/Dockerfile` | distroless/cc (nonroot) | ~40 MB | the MCP server, port 8080 |
 
 All images are built with the **repository root as the build context**, each with its own
@@ -11,7 +11,7 @@ All images are built with the **repository root as the build context**, each wit
 
 ```bash
 docker build -t ghcr.io/alessandrobrunoh/trama-frontend:latest .
-docker build -f server/Dockerfile -t ghcr.io/alessandrobrunoh/trama-server:latest .
+docker build -f server-rs/Dockerfile -t ghcr.io/alessandrobrunoh/trama-server:latest .
 docker build -f mcp/Dockerfile -t ghcr.io/alessandrobrunoh/trama-mcp:latest .
 # optional: --build-arg VERSION=1.2.3 sets the org.opencontainers.image.version label
 ```
@@ -20,16 +20,18 @@ docker build -f mcp/Dockerfile -t ghcr.io/alessandrobrunoh/trama-mcp:latest .
 no default passwords, pinned image versions, upgrade/backup/rollback. The rest of this page describes the author's own
 deployment.
 
-Production stack: `server/docker-compose.yml` (frontend, app, mcp, postgres) behind Traefik. Routing on
+Production stack: `server-rs/docker-compose.yml` (frontend, app, mcp, postgres) behind Traefik. Routing on
 `trama.alessandrobrunoh.it`: `/api` → app, `/mcp` → mcp, everything else → frontend. Copy
-`server/.env.production.example` to `server/.env.production` and fill in the `CHANGE_ME` values, then
-`docker compose -f server/docker-compose.yml up -d`. With a deploy tool (Komodo, Portainer…) you can instead define the
+`server-rs/.env.production.example` to `server-rs/.env.production` and fill in the `CHANGE_ME` values, then
+`docker compose -f server-rs/docker-compose.yml up -d`. With a deploy tool (Komodo, Portainer…) you can instead define the
 same variables in the stack's environment: the tool writes them to `.env` in the repository root, which the `app` service
-also reads (`server/.env.production`, if present, overrides it). The API will not start in production without at least
+also reads (`server-rs/.env.production`, if present, overrides it). The stack keeps its service names, container names,
+network aliases and the `delta-pgdata` volume, so an existing deployment keeps its data: pending migrations run when the
+new image boots (a database created by the NestJS API is adopted as is). The API will not start in production without at least
 `DATABASE_URL` (host `postgres`, password = `POSTGRES_PASSWORD`) and `TRAMA_ENCRYPTION_KEY`.
 
 **Postgres password.** Generate a strong password with `openssl rand -hex 24`. Define it as `POSTGRES_PASSWORD` in the
-stack's environment (the compose file reads it through `--env-file`, or pass `--env-file server/.env.production` when
+stack's environment (the compose file reads it through `--env-file`, or pass `--env-file server-rs/.env.production` when
 running by hand) and put the same value in `DATABASE_URL`. The production compose file refuses to start without it.
 Do not use an example/default password. Postgres applies it only when the data volume is created. For a volume that
 already exists, change it once in the database, then redeploy:
@@ -38,7 +40,8 @@ already exists, change it once in the database, then redeploy:
 docker exec delta-postgres psql -U delta -d trama -c "ALTER USER delta PASSWORD 'the-new-password'"
 ```
 
-`npm run db:up` (development) starts only Postgres, published on `localhost:5435` by `server/docker-compose.dev.yml`.
+`docker compose -f server-rs/docker-compose.dev.yml up -d --wait` (development) starts only Postgres, published on
+`localhost:5435` (user and password `delta`, database `trama`).
 In production Postgres has **no** host port: only the API (same compose network) can reach it.
 
 ## Publishing and pulling the images (ghcr.io)
@@ -66,12 +69,14 @@ New packages on GitHub are **private**. Until the deploy host can read them, `do
 - All three run as non-root, with `cap_drop: ALL`, `no-new-privileges`, and a read-only root filesystem in compose.
 - Web: assets pre-gzipped at build time (`gzip_static`), content-hashed files cached for a year, `index.html` and
   service-worker metadata never cached, security headers on every response, `/api` and `/mcp` never answered with the SPA shell.
-- API: production dependencies only, with source maps, type declarations and docs stripped; healthcheck on `/api/health`.
+- API: dependencies compiled in their own layer (cargo-chef), one stripped release binary on debian-slim (CA certificates
+  and curl only), runs as an unprivileged user (uid 10001); healthcheck on `/api/health`. The demo workspace and the
+  schema baseline are compiled into the binary, so the image reads no files at runtime.
 - MCP: LTO + stripped binary on distroless; `trama-mcp --healthcheck` replaces curl.
 
 ## Notes
-- The optional Grok Build CLI (see `server/AI.md`) is not in the API image; extend it with
-  `FROM ghcr.io/alessandrobrunoh/trama-server` and `npm install -g @xai-official/grok` if you need it.
+- The optional Grok Build CLI (see [server-rs/docs/ai.md](../server-rs/docs/ai.md)) is not in the API image; extend it with
+  `FROM ghcr.io/alessandrobrunoh/trama-server` and a layer that installs the CLI (it needs Node.js) if you need it.
 - The Angular initial-bundle budget was raised to 1.75 MB (warning) / 2 MB (error): the app is now at ~1.6 MB raw
   (~265 kB gzipped), mostly the icon library (`@lucide/angular`, ~620 kB raw). Trimming it is a follow-up.
 - Images are published by `.github/workflows/release-images.yml` when a `vX.Y.Z` tag is pushed (multi-arch, tags `X.Y.Z`, `X.Y`, `latest`). Before the first release, or for a fork, build and push them by hand as above.

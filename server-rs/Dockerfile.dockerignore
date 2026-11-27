@@ -1,0 +1,11 @@
+# Allow-list for `docker build -f server-rs/Dockerfile .` (context = repo root): only what the build needs
+# reaches the daemon (faster, no secrets, better layer caching).
+*
+!server-rs/Cargo.toml
+!server-rs/Cargo.lock
+!server-rs/crates
+!server-rs/src
+!server-rs/fixtures
+# Integration tests live next to each crate and are not part of the release build.
+server-rs/crates/*/tests
+server-rs/**/target

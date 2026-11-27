@@ -2,9 +2,9 @@
 # Public URL: https://trama.alessandrobrunoh.it, routed by Traefik (external network `proxy`):
 #   /api -> app, /mcp -> mcp, everything else -> web.
 # The API reads its environment from ../.env (the repository root: where deploy tools such as Komodo write the
-# stack's environment) and then server/.env.production (copy .env.production.example and fill it in; it wins).
+# stack's environment) and then server-rs/.env.production (copy .env.production.example and fill it in; it wins).
 # Postgres is NOT published on the host here: the API reaches it as postgres:5432 on the compose network.
-# For development, docker-compose.dev.yml publishes it on localhost:5435 (npm run db:up).
+# For development, docker-compose.dev.yml is a standalone Postgres published on localhost:5435.
 name: delta
 
 x-hardened: &hardened
@@ -38,12 +38,12 @@ services:
     image: ghcr.io/alessandrobrunoh/trama-server:latest
     build:
       context: ..
-      dockerfile: server/Dockerfile
+      dockerfile: server-rs/Dockerfile
     container_name: trama.alessandrobrunoh.it
     init: true
     read_only: true
     tmpfs: [/tmp]
-    # Both files are optional so `npm run db:up` / `db:down` work in development; in production the API refuses
+    # Both files are optional so `docker compose config` works without them; in production the API refuses
     # to boot without TRAMA_ENCRYPTION_KEY and a DATABASE_URL, so missing variables show up immediately.
     # Note: `--env-file` on the docker compose command only fills ${VARS} in this file; it does not reach the
     # container. That is why the deploy's .env is listed here explicitly (paths are relative to this file).

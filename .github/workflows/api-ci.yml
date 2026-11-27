@@ -1,0 +1,122 @@
+name: API
+
+# The Rust API (server-rs/): formatting, clippy, the workspace tests against a real Postgres, and the
+# black-box e2e suite (e2e/) run over HTTP against the release binary.
+on:
+  pull_request:
+    paths:
+      - 'server-rs/**'
+      - 'contracts/**'
+      - 'e2e/**'
+      # crates/auth checks the MCP tool catalog against the permissions the API derives.
+      - 'mcp/src/tools.json'
+      - '.github/workflows/api-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'server-rs/**'
+      - 'contracts/**'
+      - 'e2e/**'
+      - 'mcp/src/tools.json'
+      - '.github/workflows/api-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  lint:
+    name: fmt, clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server-rs
+      - run: cargo fmt --all --check
+        working-directory: server-rs
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        working-directory: server-rs
+
+  test:
+    name: cargo test (postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: trama
+          POSTGRES_PASSWORD: trama
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U trama"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # The test kit creates and drops its own `trama_rs_test_*` databases on this server (the role is a
+      # superuser, so it can); the database named here is never touched.
+      TEST_DATABASE_URL: postgres://trama:trama@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server-rs
+      - run: cargo test --workspace --locked -- --test-threads=4
+        working-directory: server-rs
+
+  e2e:
+    name: e2e (release binary, postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: trama
+          POSTGRES_PASSWORD: trama
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U trama"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # The suite creates this database, runs the API on it and drops it when it is done.
+      E2E_DATABASE_URL: postgres://trama:trama@localhost:5432/trama_e2e
+      TRAMA_API_BIN: ${{ github.workspace }}/server-rs/target/release/trama-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server-rs
+          key: release
+      - run: cargo build --release --locked --bin trama-api
+        working-directory: server-rs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      - run: npm run e2e
+        working-directory: e2e
