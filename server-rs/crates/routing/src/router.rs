@@ -18,12 +18,12 @@ use utoipa::OpenApi;
 use crate::schemas::{ConnectionQuery, CreateRuleBody, SuggestionsQuery, UpdateRuleBody};
 use crate::service;
 
+/// `canDo(ctx, 'createIssues') && (!access || access.grants.includes('issues:create'))`: a
+/// narrowed person needs the grant too; the role's capability alone is not enough.
 fn can_manage(ctx: &Ctx) -> bool {
     ctx.can_do(Capability::CreateIssues)
         && ctx.access.as_ref().is_none_or(|access| {
-            MemberGrant::parse("issues:create").is_some_and(|grant| {
-                access.grants.contains(&grant) && !ctx.effective_role.grants.contains(&grant)
-            })
+            MemberGrant::parse("issues:create").is_some_and(|grant| access.grants.contains(&grant))
         })
 }
 
@@ -130,8 +130,8 @@ async fn overview(
     Ok(Json(RoutingRulesOverview {
         rules: presented,
         stats: RoutingRuleStats {
-            tasks_arrived: i64::try_from(recent.iter().filter(|i| i.kind == "issue").count())
-                .unwrap_or(i64::MAX),
+            // every item a rule placed this week, pull requests included
+            tasks_arrived: i64::try_from(recent.len()).unwrap_or(i64::MAX),
             unmatched_placed: i64::try_from(
                 recent.iter().filter(|i| i.kind == "pull_request").count(),
             )

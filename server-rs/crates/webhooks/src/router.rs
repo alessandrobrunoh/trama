@@ -300,6 +300,26 @@ async fn dispatch(
                 }
                 _ => {}
             }
+            // the person a review was asked from: the one the event names, else everyone
+            // currently asked (`events.ts`: `fieldsOf`, without duplicates)
+            let mut asked: Vec<String> = Vec::new();
+            let named = if action == "review_requested" {
+                p.get("requested_reviewer").into_iter().collect::<Vec<_>>()
+            } else {
+                pr.get("requested_reviewers")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .collect()
+            };
+            for reviewer in named {
+                if let Some(login) = string(reviewer.get("login"))
+                    && !asked.contains(&login)
+                {
+                    asked.push(login);
+                }
+            }
+            candidate.reviewer_logins = asked;
             candidate.actor_login =
                 p.pointer("/sender/login").and_then(Value::as_str).map(str::to_owned);
             let meta = ItemMeta {
@@ -427,7 +447,7 @@ async fn dispatch(
             .await?;
             match routed.status {
                 trama_routing::inbound::RoutedIssueStatus::Ignored | trama_routing::inbound::RoutedIssueStatus::Unchanged =>
-                    Ok(accepted("nothing to change")),
+                    Ok(accepted(routed.reason.unwrap_or("nothing to change"))),
                 status => Ok((StatusCode::OK, Json(json!({"status":"processed","routed":match status { trama_routing::inbound::RoutedIssueStatus::Created => "created", _ => "updated" },"issues":routed.key.into_iter().collect::<Vec<_>>()}))).into_response()),
             }
         }
@@ -828,7 +848,10 @@ async fn process_issue(
         trama_routing::inbound::route_issue(state, &connection.id, provider, repo, candidate)
             .await?;
     match routed.status {
-        trama_routing::inbound::RoutedIssueStatus::Ignored | trama_routing::inbound::RoutedIssueStatus::Unchanged => Ok(accepted("nothing to change")),
+        trama_routing::inbound::RoutedIssueStatus::Ignored
+        | trama_routing::inbound::RoutedIssueStatus::Unchanged => {
+            Ok(accepted(routed.reason.unwrap_or("nothing to change")))
+        }
         trama_routing::inbound::RoutedIssueStatus::Created => Ok((StatusCode::OK, Json(json!({"status":"processed","routed":"created","issues":routed.key.into_iter().collect::<Vec<_>>()}))).into_response()),
         trama_routing::inbound::RoutedIssueStatus::Updated => Ok((StatusCode::OK, Json(json!({"status":"processed","routed":"updated","issues":routed.key.into_iter().collect::<Vec<_>>()}))).into_response()),
     }

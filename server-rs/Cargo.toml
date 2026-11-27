@@ -161,9 +161,14 @@ trama-webhooks.workspace = true
 trama-workspaces.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
+hex.workspace = true
 http-body-util.workspace = true
+ring.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
 tower.workspace = true
+trama-contracts.workspace = true
 trama-core = { path = "crates/core", features = ["test-support"] }
 
 [lints]

@@ -267,7 +267,11 @@ async fn postgres_routes_scope_rules_and_enforce_crud_permissions() {
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "limited writer: {error}");
+    // A person narrowed to this project keeps the grants of their role (`member` creates tasks),
+    // so the writer check passes, as `canWrite` does in NestJS; what they lack is a connection of
+    // their own, which is a 404 and not a 403.
+    assert_eq!(status, StatusCode::NOT_FOUND, "limited writer: {error}");
+    assert_eq!(error["message"], "Connection \"ic_route_test\" not found");
 
     let (status, overview) = send(&app, Method::GET, &base, &cookie, None).await;
     assert_eq!(status, StatusCode::OK);
