@@ -332,6 +332,98 @@
   }
  },
  {
+  "name": "list_docs",
+  "method": "GET",
+  "path": "/projects/{project}/docs",
+  "permission": "projects:read",
+  "description": "Docs of a project, most recently updated first, without their text: title, excerpt, revision, the source thread (sourceUrl, sourceTurns) and, when a task links the same thread, sourceThread.turns now. A doc is what the project has settled, written down; read one with get_doc before relying on it.",
+  "params": {
+   "project": "path string! Project id or tag (e.g. WEB)"
+  }
+ },
+ {
+  "name": "get_doc",
+  "method": "GET",
+  "path": "/projects/{project}/docs/{docId}",
+  "permission": "projects:read",
+  "description": "One doc of a project with its markdown body.",
+  "params": {
+   "project": "path string! Project id or tag (e.g. WEB)",
+   "docId": "path string! Doc id (pd_…)"
+  }
+ },
+ {
+  "name": "push_doc",
+  "method": "POST",
+  "path": "/projects/{project}/docs/push",
+  "permission": "projects:write",
+  "description": "Publish a doc from the thread where it was discussed (trama docs push): creates the doc with this title, or a new revision of the doc that has it (title matched ignoring case). Write the settled outcome, not the conversation. Sending the same text again only refreshes the source. Returns {doc, created, revised}.",
+  "params": {
+   "project": "path string! Project id or tag (e.g. WEB)",
+   "title": "body string! Doc title (max 200)",
+   "body": "body string! Markdown (max 100000); pass a file with --file body=doc.md",
+   "sourceUrl": "body string Link to the thread where it was discussed (http/https); kept when omitted",
+   "sourceLabel": "body string Name shown for the source, e.g. the thread title (max 200)",
+   "sourceTurns": "body integer Turns of the thread now, so Trama can tell when the discussion moves on",
+   "note": "body string What changed in this revision (max 500)"
+  }
+ },
+ {
+  "name": "create_doc",
+  "method": "POST",
+  "path": "/projects/{project}/docs",
+  "permission": "projects:write",
+  "description": "Create a doc in a project. A title another doc of the project has fails with 409 project_doc_title_taken; push_doc creates or revises instead.",
+  "params": {
+   "project": "path string! Project id or tag (e.g. WEB)",
+   "title": "body string! Doc title (max 200)",
+   "body": "body string! Markdown (max 100000)",
+   "sourceUrl": "body string Link to the thread where it was discussed (http/https)",
+   "sourceLabel": "body string Name shown for the source (max 200)",
+   "sourceTurns": "body integer Turns of the source thread now",
+   "note": "body string What this first revision is (max 500)"
+  }
+ },
+ {
+  "name": "update_doc",
+  "method": "PATCH",
+  "path": "/projects/{project}/docs/{docId}",
+  "permission": "projects:write",
+  "description": "Edit a doc. A new title or body publishes a new revision; the source fields change in place. null clears sourceUrl (with its label and turns), sourceLabel or sourceTurns.",
+  "params": {
+   "project": "path string! Project id or tag (e.g. WEB)",
+   "docId": "path string! Doc id (pd_…)",
+   "title": "body string New title",
+   "body": "body string New markdown",
+   "sourceUrl": "body string Source link (null clears the source)",
+   "sourceLabel": "body string Source name (null clears)",
+   "sourceTurns": "body integer Source thread turns (null clears)",
+   "note": "body string What changed in this revision"
+  }
+ },
+ {
+  "name": "delete_doc",
+  "method": "DELETE",
+  "path": "/projects/{project}/docs/{docId}",
+  "permission": "projects:delete",
+  "description": "Delete a doc and all its revisions.",
+  "params": {
+   "project": "path string! Project id or tag (e.g. WEB)",
+   "docId": "path string! Doc id (pd_…)"
+  }
+ },
+ {
+  "name": "list_doc_revisions",
+  "method": "GET",
+  "path": "/projects/{project}/docs/{docId}/revisions",
+  "permission": "projects:read",
+  "description": "Published revisions of a doc, newest first, each with its title, body, note and source.",
+  "params": {
+   "project": "path string! Project id or tag (e.g. WEB)",
+   "docId": "path string! Doc id (pd_…)"
+  }
+ },
+ {
   "name": "list_milestones",
   "method": "GET",
   "path": "/milestones",
