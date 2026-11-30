@@ -1228,6 +1228,133 @@ export interface UpdateProjectUpdateInput {
   health?: string | null;
 }
 
+/**
+ * A doc of a project (Project · Docs): what the project has settled, written down in markdown. Not a wiki:
+ * a doc is usually the outcome of a discussion in a Delta thread, published by the agent working there
+ * (`trama docs push`), and keeps a link to that thread. Every change to the title or the text is a new
+ * revision. Titles are unique within a project (ignoring case).
+ *
+ * GET /api/w/:slug/projects/:id/docs lists the summaries (no body), most recently updated first;
+ * GET …/docs/:docId returns the doc with its body.
+ */
+export interface ProjectDocSummary {
+  /** `pd_…` */
+  id: ID;
+  workspaceId: ID;
+  projectId: ID;
+  title: string;
+  /** First paragraph of the body as plain text, at most PROJECT_DOC_EXCERPT_MAX characters. */
+  excerpt: string;
+  /** Words in the body. */
+  words: number;
+  /** 1 for a new doc; +1 each time the title or the text changes. */
+  revision: number;
+  /** Where the doc was discussed: a Delta thread, or any http(s) link. */
+  sourceUrl?: string;
+  /** Name of the source shown in place of the URL, e.g. the thread title. */
+  sourceLabel?: string;
+  /** Turns the source thread had when this revision was published, when the agent reports them. */
+  sourceTurns?: number;
+  /**
+   * The source thread now, when a task of the workspace links the same thread and its agent syncs it
+   * (`trama sync`). More `turns` than `sourceTurns` means the discussion moved on since this revision.
+   */
+  sourceThread?: ProjectDocThread;
+  createdBy: ActorRef;
+  /** Who published the current revision, or last changed the source. */
+  updatedBy: ActorRef;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+/** See ProjectDocSummary.sourceThread. */
+export interface ProjectDocThread {
+  turns?: number;
+  lastSyncAt: ISODate;
+}
+
+/** GET /api/w/:slug/projects/:id/docs/:docId */
+export interface ProjectDoc extends ProjectDocSummary {
+  /** Markdown. */
+  body: string;
+}
+
+/** One published version of a doc. GET …/docs/:docId/revisions lists them newest first. */
+export interface ProjectDocRevision {
+  /** `pdr_…` */
+  id: ID;
+  docId: ID;
+  revision: number;
+  title: string;
+  body: string;
+  /** What changed, as the author put it. */
+  note?: string;
+  sourceUrl?: string;
+  sourceLabel?: string;
+  sourceTurns?: number;
+  author: ActorRef;
+  createdAt: ISODate;
+}
+
+/** Longest doc title, in characters. */
+export const PROJECT_DOC_TITLE_MAX = 200;
+/** Longest doc body, in characters. */
+export const PROJECT_DOC_BODY_MAX = 100000;
+/** Longest revision note, in characters. */
+export const PROJECT_DOC_NOTE_MAX = 500;
+/** Longest source URL, in characters. */
+export const PROJECT_DOC_SOURCE_URL_MAX = 2048;
+/** Longest source label, in characters. */
+export const PROJECT_DOC_SOURCE_LABEL_MAX = 200;
+/** Longest excerpt in ProjectDocSummary, in characters. */
+export const PROJECT_DOC_EXCERPT_MAX = 280;
+/** Most docs one project may hold. */
+export const PROJECT_DOCS_MAX = 500;
+
+/**
+ * POST /api/w/:slug/projects/:id/docs (201). Needs the `projects:update` permission; guests read only.
+ * A title another doc of the project already has is a 409 `project_doc_title_taken`.
+ */
+export interface CreateProjectDocInput {
+  title: string;
+  body: string;
+  sourceUrl?: string;
+  sourceLabel?: string;
+  sourceTurns?: number;
+  note?: string;
+}
+
+/**
+ * PATCH /api/w/:slug/projects/:id/docs/:docId. A new title or text makes a new revision; the source alone
+ * changes in place. `null` clears `sourceUrl` (and with it the label and turns), `sourceLabel` or `sourceTurns`.
+ */
+export interface UpdateProjectDocInput {
+  title?: string;
+  body?: string;
+  sourceUrl?: string | null;
+  sourceLabel?: string | null;
+  sourceTurns?: number | null;
+  note?: string;
+}
+
+/**
+ * POST /api/w/:slug/projects/:id/docs/push — what `trama docs push` calls: creates the doc with this title,
+ * or publishes a new revision of the doc that already has it (ignoring case). Sending the same text again
+ * only refreshes the source.
+ */
+export type PushProjectDocInput = CreateProjectDocInput;
+
+export interface PushProjectDocResult {
+  doc: ProjectDoc;
+  /** The doc did not exist before. */
+  created: boolean;
+  /** A new revision was published (always true when created). */
+  revised: boolean;
+}
+
+/** Error code of the 409 returned when another doc of the project has the title. */
+export const PROJECT_DOC_TITLE_TAKEN = 'project_doc_title_taken';
+
 /** Page size of GET /comments/page: `limit` defaults to `default` and may not exceed `max`. */
 export const COMMENT_PAGE_SIZE = { default: 50, max: 100 } as const;
 
@@ -2666,6 +2793,8 @@ export const WEBHOOK_EVENT_GROUPS: { entity: string; label: string; events: stri
       'project.status_changed',
       'project.health_changed',
       'project.update_posted',
+      'project.doc_published',
+      'project.doc_deleted',
       'project.deleted',
     ],
   },
@@ -2739,6 +2868,7 @@ export interface LiveEvent {
     | SubjectType
     | 'comment'
     | 'project_update'
+    | 'project_doc'
     | 'view'
     | 'membership'
     | 'invite'

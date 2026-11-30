@@ -102,6 +102,8 @@ Find matching tasks within the saved project scope and read their context (`tram
 
 Record progress with `trama sync`, not with comments: the summary, files, decisions and PR belong to the record. Use comments (`trama comment create`) only for a question or note a person must see, such as an open decision or a blocker. Include clear task context, valid catalog values, and only justified optional fields in task create/update. Attach other artifacts (builds, test reports) to the relevant task with `trama artifact create`. Do not set `in_review` or `done`: the person moves the task after reviewing the PR you attached with `sync --pr`.
 
+When the user asks to write up what a thread settled, publish it as a project doc: `trama docs push <PROJECT> --title "<title>" --file body=doc.md --source-url "$DELTA_THREAD_URL" --source-label "<thread title>" --source-turns <N>`. The same title publishes a new revision; `trama docs list <PROJECT>` lists them (see the `trama` skill, "Project docs").
+
 Preview writes with `--dry-run` when the command supports it. Confirm the result with a read. Do not delete tasks or silently overwrite another person's assignment.
 
 ## Subtasks, estimates and time

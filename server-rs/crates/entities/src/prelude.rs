@@ -22,6 +22,8 @@ pub use super::milestones::Entity as Milestones;
 pub use super::notifications::Entity as Notifications;
 pub use super::outgoing_webhook_deliveries::Entity as OutgoingWebhookDeliveries;
 pub use super::outgoing_webhooks::Entity as OutgoingWebhooks;
+pub use super::project_doc_revisions::Entity as ProjectDocRevisions;
+pub use super::project_docs::Entity as ProjectDocs;
 pub use super::project_placements::Entity as ProjectPlacements;
 pub use super::project_updates::Entity as ProjectUpdates;
 pub use super::projects::Entity as Projects;

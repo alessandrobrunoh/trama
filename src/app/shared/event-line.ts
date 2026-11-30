@@ -15,6 +15,7 @@ import {
   LucideFlag,
   LucideBox,
   LucideDiamond,
+  LucideFileText,
   LucideGitPullRequest,
   LucideInbox,
   LucideLink2,
@@ -259,6 +260,27 @@ export function describeEvent(e: DomainEvent, store: TramaStore, slug: string): 
         link: store.getProject(e.subject.id) ? ['/', slug, 'projects', e.subject.id] : undefined,
         query: { tab: 'updates' },
       };
+    case 'project.doc_published':
+    case 'project.doc_deleted': {
+      const published = e.type === 'project.doc_published';
+      const project = store.getProject(e.subject.id);
+      const revision = typeof d['revision'] === 'number' ? d['revision'] : undefined;
+      const docId = str(d['docId']);
+      return {
+        icon: published ? LucideFileText : LucideTrash2,
+        verb: !published
+          ? 'deleted a doc in'
+          : d['created'] === true
+            ? 'published a doc in'
+            : revision
+              ? `published rev ${revision} of a doc in`
+              : 'revised a doc in',
+        text: project?.name,
+        detail: str(d['title']),
+        link: project ? ['/', slug, 'projects', e.subject.id] : undefined,
+        query: published && docId ? { tab: 'docs', doc: docId } : { tab: 'docs' },
+      };
+    }
     case 'project.created':
     case 'project.updated':
     case 'project.status_changed':

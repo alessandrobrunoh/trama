@@ -281,6 +281,8 @@ Frame → route → where the code lives. ✓ = rebuilt to the frame; ○ = not 
 | 07 Subtask detail | `aRWoY` | `/:ws/tasks/:key` (subtask) | ✓ |
 | 08 Project | `b2zsa` | `/:ws/projects/:id` | ✓ |
 | 33 Project · Progress | `mOTW9` | project page, Progress tab | ✓ |
+| App · 15 Project · Docs | `yA8X8` | project page, Docs tab (`features/projects/docs`) | ✓ |
+| App · 16 Project · Doc | `A3AuUv` | project page, Docs tab, `?doc=` | ✓ |
 | 34 Task detail · Progress | `NuPF6` | task page, Progress | ✓ |
 | 09 Timeline | `EclJZ` | `/:ws/timeline` | ✓ |
 | 10 Ask | `DlKju` | `/:ws/assistant` → Ask | ✓ |

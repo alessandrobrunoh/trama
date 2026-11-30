@@ -290,6 +290,19 @@ export function deriveKeyEvents(ctx: UpdatesContext): KeyEvent[] {
         });
         break;
       }
+      case 'project.doc_published': {
+        const title = str(d['title']);
+        if (!title) break;
+        const revision = typeof d['revision'] === 'number' && d['created'] !== true ? d['revision'] : null;
+        rows.push({
+          id: e.id,
+          at: e.at,
+          actor: e.actor,
+          milestoneId: milestoneOfDay(windows, dayOf(e.at), ctx.currentMilestoneId),
+          text: `${who} published ${revision ? `rev ${revision} of ` : ''}the doc “${title}”.`,
+        });
+        break;
+      }
       case 'project.health_changed': {
         const to = str(d['to']);
         const posted = ctx.updates.some(

@@ -1,6 +1,7 @@
 // A project page (v3 "08 · Project", "33 · Project · Progress"): the kicker, the serif title and summary, the
 // health badge and the tabs; the roadmap and the milestones beside the rail (about, thread coverage and recent
-// records). The Progress tab adds the burn-up and a sparkline per milestone. The top bar has "Project settings"
+// records). The Progress tab adds the burn-up and a sparkline per milestone; the Docs tab ("15 Project · Docs")
+// lists what the project has settled and opens one doc with `?doc=`. The top bar has "Project settings"
 // (the properties, in a dialog) and "New task"; the Sources tab has "Share" in place of settings.
 import {
   ChangeDetectionStrategy,
@@ -46,8 +47,10 @@ import { ProjectUpdatesStore } from './project-updates.store';
 import { ProjectUpdatesTab } from './project-updates-tab';
 import { ProjectSourcesStore } from './sources/project-sources.store';
 import { ProjectSourcesTab } from './sources/project-sources-tab';
+import { ProjectDocsStore } from './docs/project-docs.store';
+import { ProjectDocsTab } from './docs/project-docs-tab';
 
-const TABS = ['overview', 'updates', 'progress', 'tasks', 'sources'] as const;
+const TABS = ['overview', 'updates', 'progress', 'tasks', 'sources', 'docs'] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   overview: 'Overview',
@@ -55,6 +58,7 @@ const TAB_LABEL: Record<Tab, string> = {
   progress: 'Progress',
   tasks: 'Tasks',
   sources: 'Sources',
+  docs: 'Docs',
 };
 
 /** Health colours for a badge derived from the burn-up (a health set by hand uses its catalog colour). */
@@ -85,6 +89,7 @@ const TONE_COLOR: Record<BurnTone, string> = {
     ProjectShareDialog,
     ProjectTasksTab,
     ProjectSourcesTab,
+    ProjectDocsTab,
     ProjectUpdatesTab,
     ProjectProperties,
   ],
@@ -199,6 +204,9 @@ const TONE_COLOR: Record<BurnTone, string> = {
         @case ('updates') {
           <app-project-updates-tab [project]="p" />
         }
+        @case ('docs') {
+          <app-project-docs-tab [project]="p" [docId]="doc()" />
+        }
         @default {
           <div class="flex min-w-0 flex-1 max-lg:flex-col">
             <div class="flex min-w-0 flex-1 flex-col gap-[22px] px-4 py-[22px] sm:px-10">
@@ -239,6 +247,8 @@ export class ProjectDetailPage {
   /** `?status=` / `?milestone=` from a link into the Tasks tab (see `project-tasks-link`). */
   readonly status = input<string>();
   readonly milestone = input<string>();
+  /** `?doc=`: the doc open on the Docs tab. */
+  readonly doc = input<string>();
 
   protected readonly store = inject(TramaStore);
   private readonly ui = inject(UiStore);
@@ -246,6 +256,7 @@ export class ProjectDetailPage {
   private readonly listState = inject(ListStateStore);
   private readonly sources = inject(ProjectSourcesStore);
   protected readonly updatesStore = inject(ProjectUpdatesStore);
+  private readonly docs = inject(ProjectDocsStore);
 
   protected readonly box = LucideBox;
   protected readonly tabs = TABS;
@@ -271,6 +282,7 @@ export class ProjectDetailPage {
   protected readonly counts = computed<Partial<Record<Tab, number>>>(() => ({
     tasks: this.issues().length,
     sources: this.sources.count(),
+    docs: this.docs.count(),
   }));
 
   /** The health set by hand; else what the burn-up says (once the project has tasks). */
@@ -326,6 +338,13 @@ export class ProjectDetailPage {
     untracked(() => void this.updatesStore.load(id));
   });
 
+  /** The Docs tab counts the project's docs; the tab itself loads them when it is open. */
+  private readonly _docs = effect(() => {
+    const id = this.project()?.id;
+    if (!id || this.current() === 'docs') return;
+    untracked(() => void this.docs.load(id));
+  });
+
   /** A link into the Tasks tab brings its filters in the params: apply them once, then drop them. */
   private readonly _prefilter = effect(() => {
     const p = this.project();
@@ -367,7 +386,7 @@ export class ProjectDetailPage {
   protected setTab(t: string | null | undefined): void {
     if (!t) return;
     void this.router.navigate([], {
-      queryParams: { tab: t === 'overview' ? null : t },
+      queryParams: { tab: t === 'overview' ? null : t, doc: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

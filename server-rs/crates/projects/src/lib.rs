@@ -10,6 +10,7 @@
 //! | `PATCH /api/w/{slug}/projects/{id}` | `manageProjects`; `null` clears a clearable field |
 //! | `DELETE /api/w/{slug}/projects/{id}` | 204, `manageProjects` |
 //! | `…/projects/{id}/updates` (list, post, edit, delete) | see [`updates`] |
+//! | `…/projects/{id}/docs` (list, create, push, read, edit, delete, revisions) | see [`docs`] |
 //!
 //! Writes need the `manageProjects` capability; reads are open to every member, and a narrowed
 //! member only reaches the projects of their access (create always refuses: their list cannot
@@ -34,6 +35,7 @@
 //! Changing or deleting a project re-keys its issues through [`trama_issues::keys::rekey_issues`]
 //! (which keeps the old keys as aliases) and records `issue.rekeyed` events for each.
 
+pub mod docs;
 pub mod icon;
 pub mod router;
 pub mod schemas;

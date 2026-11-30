@@ -36,6 +36,8 @@ pub mod milestones;
 pub mod notifications;
 pub mod outgoing_webhook_deliveries;
 pub mod outgoing_webhooks;
+pub mod project_doc_revisions;
+pub mod project_docs;
 pub mod project_placements;
 pub mod project_updates;
 pub mod projects;
