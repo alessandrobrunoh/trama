@@ -45,6 +45,11 @@ import type {
   ProjectUpdate,
   CreateProjectUpdateInput,
   UpdateProjectUpdateInput,
+  ProjectDoc,
+  ProjectDocRevision,
+  ProjectDocSummary,
+  CreateProjectDocInput,
+  UpdateProjectDocInput,
   ProjectTransferPreview,
   ProjectTransferResult,
   GitProvider,
@@ -446,6 +451,30 @@ export class ApiClient {
     /** Author, or anyone who can manage projects. */
     remove: (slug: string, projectId: ID, updateId: ID, o?: RequestOptions) =>
       this.del(`${this.w(slug)}/projects/${projectId}/updates/${updateId}`, o),
+  };
+
+  /** The docs of a project: what it has settled, in markdown, with every revision kept. */
+  readonly projectDocs = {
+    /** Summaries (no body), the last updated first. */
+    list: (slug: string, projectId: ID, o?: RequestOptions) =>
+      this.get<ProjectDocSummary[]>(`${this.w(slug)}/projects/${projectId}/docs`, undefined, o),
+    get: (slug: string, projectId: ID, docId: ID, o?: RequestOptions) =>
+      this.get<ProjectDoc>(`${this.w(slug)}/projects/${projectId}/docs/${docId}`, undefined, o),
+    /** 409 `project_doc_title_taken` when the project has a doc with that title. */
+    create: (slug: string, projectId: ID, input: CreateProjectDocInput, o?: RequestOptions) =>
+      this.post<ProjectDoc>(`${this.w(slug)}/projects/${projectId}/docs`, input, o),
+    /** A new title or body is a new revision; source changes stay on the current one. */
+    update: (slug: string, projectId: ID, docId: ID, input: UpdateProjectDocInput, o?: RequestOptions) =>
+      this.patch<ProjectDoc>(`${this.w(slug)}/projects/${projectId}/docs/${docId}`, input, o),
+    remove: (slug: string, projectId: ID, docId: ID, o?: RequestOptions) =>
+      this.del(`${this.w(slug)}/projects/${projectId}/docs/${docId}`, o),
+    /** Newest first, with their bodies. */
+    revisions: (slug: string, projectId: ID, docId: ID, o?: RequestOptions) =>
+      this.get<ProjectDocRevision[]>(
+        `${this.w(slug)}/projects/${projectId}/docs/${docId}/revisions`,
+        undefined,
+        o,
+      ),
   };
 
   /** Projects shared with the signed-in person (they are a guest there), and where they show them. */
