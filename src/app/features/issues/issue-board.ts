@@ -15,9 +15,11 @@ import {
   viewChild,
   type WritableSignal,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import {
   LucideCheck,
+  LucideChevronLeft,
+  LucideChevronRight,
   LucideBox,
   LucideCircleUserRound,
   LucideDynamicIcon,
@@ -48,6 +50,7 @@ import {
   sameFilters,
   serializeFilters,
   setFilter,
+  statusTypeOf,
   usePageShortcuts,
   type Issue,
   type IssueStatus,
@@ -65,17 +68,23 @@ import { PriorityIcon } from '../../shared/priority-icon';
 import { StatusIcon } from '../../shared/status';
 import { V3StatusDot } from '../../shared/v3';
 import { ProjectGlyph } from '../projects/project-glyph';
+import { TimelineChart } from '../timeline/timeline-chart';
+import { STATUS_TONE, ZOOMS, mix } from '../timeline/timeline-model';
+import { resolveStatusEntry } from '../../core/contracts/domain';
 import { FilterBar, type FilterMatch, type FilterPreset } from '../../shared/filter-bar/filter-bar';
+import { FilterAddButton } from '../../shared/filter-bar/filter-add-menu';
 import { fieldLabel } from '../views/view-model';
 import { IssueActions } from './issue-actions';
+import { BOARD_GROUPS, IssueDisplayMenu } from './issue-display';
 import { IssueCard, IssueRow } from './issue-items';
 import {
-  SORTS,
+  DEFAULT_DISPLAY,
   groupLabel,
   groupUniverse,
   issueFlow,
   readDisplay,
   writeDisplay,
+  type BoundQuery,
   type IssueDisplay,
   type IssueGroup,
   type IssueLayout,
@@ -104,10 +113,6 @@ const DRAGGABLE = new Set<IssueGroup>(['status', 'priority', 'assigneeId']);
 const ROW_PX = 40;
 const ROW_COMPACT_PX = 32;
 const SUBTASK_ROW_PX = 38;
-
-/** The chips the filter bar offers up front ("Assignee any"): the v3 task list and board rows. */
-const LIST_FILTER_FIELDS: readonly string[] = ['assigneeId', 'projectId', 'thread', 'source'];
-const BOARD_FILTER_FIELDS: readonly string[] = ['thread'];
 
 const FILTER_LABEL: Record<string, string> = {
   status: 'Status',
@@ -156,101 +161,177 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
     NgTemplateOutlet,
     Kbd,
     StatusBar,
-    RouterLink,
     V3StatusDot,
+    FilterAddButton,
+    IssueDisplayMenu,
+    TimelineChart,
   ],
   host: { class: 'relative flex min-h-0 flex-1 flex-col' },
   template: `
-    <!-- Filter + display toolbar -->
+    <!-- Toolbar, Linear-style. Row 1: the Status views as tabs … search · Filter · Display. Row 2, only
+         while filters are on: the filter chips · + … Clear · Save as view. Phones: the search is a field of
+         its own and the rows stick under the header while the list scrolls ([data-mobile-sticky]). -->
     @if (toolbar()) {
-    <!-- v3 filter bar: layout switch · filter chips … Group / Sort. Phones: the search stays a field of its
-         own and the chip row sticks under the header while the list scrolls (styles.css, [data-mobile-sticky]). -->
-    <div class="border-border flex shrink-0 flex-col md:border-b max-md:contents">
-      <div class="md:hidden max-md:w-full max-md:px-4 max-md:py-2">
-        <app-search-input noun="issues" [(value)]="search" />
-      </div>
-      <div
-        class="px-5 py-2 max-md:sticky max-md:top-0 max-md:z-[3] max-md:flex max-md:basis-full max-md:items-center max-md:gap-1 max-md:bg-background max-md:py-1.5 max-md:pl-4 max-md:pr-2 md:min-h-10"
-        data-mobile-sticky
-      >
-        <app-filter-bar
-          class="min-w-0 flex-1"
-          entity="issue"
-          [filters]="filters()"
-          (filtersChange)="filters.set($event)"
-          [extended]="true"
-          [suggested]="d().layout === 'board' ? boardFilterFields : listFilterFields"
-          [items]="filterPool()"
-          [ctx]="queryCtx()"
-          [locked]="showBase() ? baseFilters() : []"
-          [presets]="d().layout === 'board' ? {} : presetMap()"
-          [presetActive]="presetActive()"
-          (presetPick)="statusPresetChange.emit($event.id)"
-          [showGroup]="d().layout !== 'board'"
-          [showSort]="d().layout !== 'board'"
-          [sort]="sortSpec()"
-          [defaultSort]="false"
-          (sortChange)="setSort($event)"
-          [groupBy]="groupField()"
-          [columns]="d().layout === 'board'"
-          (groupByChange)="setGroup($event)"
+      <div class="border-border flex shrink-0 flex-col border-b">
+        <div class="md:hidden w-full px-4 pt-2">
+          <app-search-input noun="tasks" [(value)]="search" />
+        </div>
+        <div
+          class="flex items-center gap-2 px-5 max-md:px-4"
+          [class]="d().layout === 'timeline' ? 'h-[52px] gap-3' : 'min-h-11 py-2'"
+          data-mobile-sticky
         >
-        @if (!forceLayout()) {
-          <div leading class="flex shrink-0 items-center gap-2.5">
-            <div
-              class="border-border flex items-stretch border font-mono text-[11px]"
-              role="group"
-              aria-label="Layout"
+          @if (d().layout === 'timeline') {
+            <!-- Timeline (App · 11): move the window, the range in view, back to today; legend, bands, zoom -->
+            <div class="border-border flex shrink-0 border" role="group" aria-label="Move the window">
+              <button
+                type="button"
+                class="text-muted-foreground hover:text-foreground hover:bg-hover flex h-[26px] w-7 items-center justify-center outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                aria-label="Previous"
+                (click)="timeline()?.page(-1)"
+              >
+                <svg [lucideIcon]="prevIcon" [size]="14"></svg>
+              </button>
+              <button
+                type="button"
+                class="border-border text-muted-foreground hover:text-foreground hover:bg-hover flex h-[26px] w-7 items-center justify-center border-l outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                aria-label="Next"
+                (click)="timeline()?.page(1)"
+              >
+                <svg [lucideIcon]="nextIcon" [size]="14"></svg>
+              </button>
+            </div>
+            <h2 class="font-title text-foreground shrink-0 text-[19px] leading-none whitespace-nowrap">
+              {{ timeline()?.rangeLabel() }}
+            </h2>
+            <button hlmBtn variant="outline" type="button" class="shrink-0" (click)="timeline()?.scrollToToday()">
+              Today <app-kbd keys="t" />
+            </button>
+            <span class="flex-1"></span>
+            <div class="flex items-center gap-3 max-[1760px]:hidden" role="group" aria-label="Legend">
+              @for (l of legend(); track l.label) {
+                <span class="flex items-center gap-[5px]">
+                  <span class="h-2 w-[11px] border-l-2" [style.background]="l.fill" [style.border-color]="l.color" aria-hidden="true"></span>
+                  <span class="text-faint font-mono text-[10.5px] whitespace-nowrap">{{ l.label }}</span>
+                </span>
+              }
+              <span class="flex items-center gap-[5px]">
+                <svg [lucideIcon]="linkIcon" [size]="12" class="text-delta-line"></svg>
+                <span class="text-faint font-mono text-[10.5px]">thread</span>
+              </span>
+            </div>
+            <span class="bg-border h-[18px] w-px shrink-0 max-[1760px]:hidden" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="border-border hover:bg-hover flex shrink-0 items-center gap-1.5 border px-2 py-[3px] font-mono text-[11px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              [attr.aria-label]="'Group by ' + bandLabel() + ', switch'"
+              (click)="patch({ timelineGroup: d().timelineGroup === 'milestone' ? 'project' : 'milestone' })"
             >
-              @if (pageSwitch()) {
-                <a
-                  [routerLink]="['/', store.slug(), 'tasks']"
-                  class="flex h-[22px] items-center px-2.5 outline-none focus-visible:underline"
-                  [class]="d().layout !== 'board' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'"
-                  [attr.aria-current]="d().layout !== 'board' ? 'page' : null"
-                  >List</a
+              <span class="text-muted-foreground">Group</span>
+              <span class="text-foreground">{{ bandLabel() }}</span>
+            </button>
+            <div class="border-border flex shrink-0 border" role="group" aria-label="Zoom">
+              @for (z of zooms; track z.value) {
+                <button
+                  type="button"
+                  class="border-border px-[9px] py-1 font-mono text-[11px] outline-none not-first:border-l focus-visible:ring-1 focus-visible:ring-ring"
+                  [class]="d().zoom === z.value ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  [attr.aria-pressed]="d().zoom === z.value"
+                  (click)="patch({ zoom: z.value })"
                 >
-                <a
-                  [routerLink]="['/', store.slug(), 'board']"
-                  class="border-border -ms-px flex h-[22px] items-center border-l px-2.5 outline-none focus-visible:underline"
-                  [class]="d().layout === 'board' ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'"
-                  [attr.aria-current]="d().layout === 'board' ? 'page' : null"
-                  >Board</a
-                >
-                <a
-                  [routerLink]="['/', store.slug(), 'timeline']"
-                  class="border-border -ms-px flex h-[22px] items-center border-l px-2.5 outline-none focus-visible:underline text-muted-foreground hover:text-foreground"
-                  >Timeline</a
-                >
-              } @else {
-                @for (l of layoutChoices(); track l.id; let first = $first) {
-                  <button
-                    type="button"
-                    class="flex h-[22px] items-center px-2.5 outline-none focus-visible:underline"
-                    [class]="
-                      (first ? '' : 'border-border -ms-px border-l ') +
-                      (d().layout === l.id ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground')
-                    "
-                    [attr.aria-pressed]="d().layout === l.id"
-                    [hlmTooltip]="l.hint"
-                    (click)="patch({ layout: l.id })"
-                  >
-                    {{ l.label }}
-                  </button>
-                }
+                  {{ z.label }}
+                </button>
               }
             </div>
+            <span class="bg-border h-[18px] w-px shrink-0" aria-hidden="true"></span>
+          } @else if (statusPresets().length && d().layout === 'list') {
+            <div class="flex min-w-0 items-center gap-1 overflow-x-auto" role="tablist" aria-label="Status">
+              @for (p of statusPresets(); track p.id) {
+                <button
+                  type="button"
+                  role="tab"
+                  class="flex h-7 shrink-0 items-center gap-1.5 border px-2.5 text-[12.5px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  [class]="statusPreset() === p.id ? 'border-border-strong bg-hover text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-hover'"
+                  [attr.aria-selected]="statusPreset() === p.id"
+                  (click)="statusPresetChange.emit(p.id)"
+                >
+                  {{ p.label }}
+                  @if (p.count !== undefined) {
+                    <span class="text-faint text-[11.5px] tabular-nums">{{ p.count }}</span>
+                  }
+                </button>
+              }
+            </div>
+          } @else if (hint(); as h) {
+            <span class="text-faint min-w-0 truncate text-[12px] max-lg:hidden">{{ h }}</span>
+          }
+          @if (d().layout !== 'timeline') {
+            <span class="flex-1"></span>
+          }
+          <!-- The timeline's toolbar is full: its search shows only while it filters something. -->
+          @if (d().layout !== 'timeline' || search()) {
+            <div class="max-md:hidden" [class]="d().layout === 'timeline' ? 'w-44' : 'w-56'">
+              <app-search-input noun="tasks" [(value)]="search" />
+            </div>
+          }
+          @if (controls()) {
+            <app-filter-add-button
+              align="end"
+              entity="issue"
+              [extended]="true"
+              [filters]="filters()"
+              [items]="filterPool()"
+              [ctx]="queryCtx()"
+              [count]="filters().length"
+              (filtersChange)="setFilters($event)"
+            />
+            <app-issue-display
+              [display]="displayView()"
+              [layouts]="layoutChoices()"
+              [groupLocked]="!!forceGroup()"
+              [sortLocked]="!!forceSort()"
+              [hideProps]="hideProps()"
+              [defaults]="displayBase()"
+              (patch)="patch($event)"
+              (reset)="resetDisplay()"
+            />
+          }
+        </div>
+        @if (filters().length || (showBase() && baseFilters().length)) {
+          <div class="flex min-h-11 items-center px-5 pb-2 max-md:px-4">
+            <app-filter-bar
+              class="min-w-0 flex-1"
+              entity="issue"
+              [filters]="filters()"
+              (filtersChange)="setFilters($event)"
+              [extended]="true"
+              [items]="filterPool()"
+              [ctx]="queryCtx()"
+              [locked]="showBase() ? baseFilters() : []"
+              [showGroup]="false"
+              [showSort]="false"
+              [addButton]="controls() ? 'plus' : 'none'"
+              [matchable]="!bound()"
+              [match]="match()"
+              (matchChange)="match.set($event)"
+              [clearable]="controls() && filters().length > 0"
+              (cleared)="clearFilters()"
+              [saveable]="controls() && !bound() && canEdit()"
+              (save)="saveAsView()"
+            />
           </div>
         }
-        @if (hint(); as h) {
-          <span hint class="text-faint hidden font-mono text-[11px] xl:inline">{{ h }}</span>
-        }
-        </app-filter-bar>
       </div>
-    </div>
     }
 
-    @if (scoped().length === 0) {
+    @if (d().layout === 'timeline' && scoped().length > 0) {
+      <app-timeline-chart
+        [projects]="timelineProjects()"
+        [issues]="matchingIssues()"
+        [zoom]="d().zoom"
+        [group]="d().timelineGroup"
+      />
+    } @else if (scoped().length === 0) {
       <app-empty-state [icon]="inbox" [title]="emptyTitle()" [description]="emptyDescription()">
         @if (canEdit() && showCreate()) {
           <button hlmBtn size="sm" (click)="create()">
@@ -559,7 +640,7 @@ export class IssueBoard {
   private readonly document = inject(DOCUMENT);
   private readonly vp = inject(Viewport);
   private readonly router = inject(Router);
-  private readonly filterBar = viewChild(FilterBar);
+  private readonly filterButton = viewChild(FilterAddButton);
 
   /** Issues this board shows. */
   readonly issues = input.required<readonly Issue[]>();
@@ -596,11 +677,8 @@ export class IssueBoard {
   readonly forceLayout = input<IssueLayout | null>(null);
   /** Layouts the user may pick (null = all). A remembered layout outside the list falls back to the first. */
   readonly layouts = input<readonly IssueLayout[] | null>(null);
-  /**
-   * The switch is made of pages (List → /tasks, Board → /board, Timeline → /timeline) instead of layouts
-   * of this table. Used by the Tasks and Board pages.
-   */
-  readonly pageSwitch = input(false);
+  /** Query `layout` of the page: switch to it once, then drop it from the URL (Display owns the layout). */
+  readonly urlLayout = input<string | undefined>(undefined);
   /** Show the base filters as locked chips on the bar ("Assignee is me" on My tasks). */
   readonly showBase = input(false);
   /**
@@ -620,16 +698,28 @@ export class IssueBoard {
   readonly forceGroup = input<IssueGroup | null>(null);
   /** Fixed ordering. */
   readonly forceSort = input<{ field: IssueSort; direction: 'asc' | 'desc' } | null>(null);
+  /** The Filter button and the Display menu (off: a locked saved view only shows its fixed query, and search). */
+  readonly controls = input(true);
+  /**
+   * A saved view the person may change: its filters, layout, grouping and ordering are what the toolbar
+   * shows and edits (through `boundChange`), instead of this table's own remembered state.
+   */
+  readonly bound = input<BoundQuery | null>(null);
+  readonly boundChange = output<Partial<BoundQuery>>();
+  /** Where display options start (and "Reset" goes back to) before the person changes any: a view's own. */
+  readonly displayDefaults = input<Partial<IssueDisplay> | null>(null);
 
+  protected readonly displayBase = computed<IssueDisplay>(() => ({ ...DEFAULT_DISPLAY, ...this.displayDefaults() }));
   // display options (persisted); `d` is what the table uses: the user's options with the fixed ones on top
   private readonly state = signal<IssueDisplay>(readDisplay('trama.issues.display.v1'));
   protected readonly d = computed<IssueDisplay>(() => {
     const s = this.state();
     const allowed = this.layouts();
+    const b = this.bound();
     const layout =
-      this.forceLayout() ?? (allowed?.length && !allowed.includes(s.layout) ? allowed[0] : null);
-    const group = this.forceGroup();
-    const sort = this.forceSort();
+      this.forceLayout() ?? b?.layout ?? (allowed?.length && !allowed.includes(s.layout) ? allowed[0] : null);
+    const group = this.forceGroup() ?? b?.groupBy;
+    const sort = this.forceSort() ?? (b ? { field: b.sortField, direction: b.sortDir } : null);
     return {
       ...s,
       ...(layout ? { layout } : {}),
@@ -652,17 +742,12 @@ export class IssueBoard {
     for (const i of this.issues()) if (i.parentId) parents.add(i.parentId);
     return { now: new Date(), subtaskParents: parents };
   });
-  protected readonly listFilterFields = LIST_FILTER_FIELDS;
-  protected readonly boardFilterFields = BOARD_FILTER_FIELDS;
-  private readonly allLayouts: readonly { id: IssueLayout; label: string; hint: string }[] = [
-    { id: 'list', label: 'List', hint: 'Rows grouped by status' },
-    { id: 'board', label: 'Board', hint: 'Columns you drag cards between' },
-  ];
-  /** Layouts the switch offers (the layout switch of embedded tables). */
-  protected readonly layoutChoices = computed(() => {
-    const allowed = this.layouts();
-    return allowed ? this.allLayouts.filter((l) => allowed.includes(l.id)) : this.allLayouts;
-  });
+  /** Layouts the Display menu offers (it shows the switch when there are two). */
+  protected readonly layoutChoices = computed<readonly IssueLayout[]>(() =>
+    this.forceLayout() ? [] : (this.layouts() ?? ['list', 'board']),
+  );
+  /** The options as the Display menu shows them: the grouping in force (a board falls back to status). */
+  protected readonly displayView = computed<IssueDisplay>(() => ({ ...this.d(), groupBy: this.effectiveGroup() }));
 
   // context-menu option lists
   protected readonly statusOpts = promptOptions(this.store, 'status', []);
@@ -679,17 +764,10 @@ export class IssueBoard {
   protected readonly subtaskIcon = LucideListTree;
   protected readonly trash = LucideTrash2;
   protected readonly checkIcon = LucideCheck;
+  protected readonly prevIcon = LucideChevronLeft;
+  protected readonly nextIcon = LucideChevronRight;
 
   protected readonly canEdit = computed(() => this.store.can('member'));
-  /** The Status chip's views, by field (the filter bar draws them at the top of the chip's menu). */
-  protected readonly presetMap = computed<Readonly<Record<string, readonly FilterPreset[]>>>(() => {
-    const out: Record<string, readonly FilterPreset[]> = {};
-    if (this.statusPresets().length) out['status'] = this.statusPresets();
-    return out;
-  });
-  protected readonly presetActive = computed<Readonly<Record<string, string>>>(() => ({
-    status: this.statusPreset(),
-  }));
   /** Whether a view other than the first (All) is picked. */
   private readonly presetOn = computed(() => {
     const p = this.statusPresets();
@@ -713,15 +791,11 @@ export class IssueBoard {
       : `Drop to move to ${this.label(key)}`;
   protected readonly effectiveGroup = computed<IssueGroup>(() => {
     const g = this.d().groupBy;
-    // The board has no Group control: its columns are the statuses (a saved view may fix another grouping).
-    return this.d().layout === 'board' && (g === 'none' || !this.forceGroup()) ? 'status' : g;
+    if (this.d().layout !== 'board') return g;
+    // A board always has columns: status unless Display (or a saved view) picked another field.
+    if (this.forceGroup()) return g === 'none' ? 'status' : g;
+    return BOARD_GROUPS.includes(g) ? g : 'status';
   });
-  /** What the filter bar shows as the grouping (`null` = no grouping). */
-  protected readonly groupField = computed<string | null>(() => {
-    const g = this.effectiveGroup();
-    return g === 'none' ? null : g;
-  });
-  protected readonly sortSpec = computed(() => ({ field: this.d().sortField, direction: this.d().sortDir }));
   protected readonly hiddenProps = computed<IssueProp[]>(() => [...new Set([...this.d().hidden, ...this.hideProps()])]);
   protected readonly draggable = computed(
     () => this.canEdit() && DRAGGABLE.has(this.effectiveGroup()),
@@ -759,7 +833,8 @@ export class IssueBoard {
 
   /** Issues inside the current view tab. */
   protected readonly scoped = computed(() => {
-    const s = this.scope();
+    // The status tabs belong to the list; a board or a timeline shows every status.
+    const s = this.d().layout === 'list' ? this.scope() : null;
     const set = s ? new Set<string>(s) : null;
     const inScope = set ? this.issues().filter((i) => set.has(i.status)) : this.issues();
     const base = this.baseFilters();
@@ -772,7 +847,8 @@ export class IssueBoard {
     const group = this.effectiveGroup();
     const d = this.d();
     let include: string[] | undefined;
-    if (d.showEmptyGroups || (d.layout === 'board' && group === 'status')) {
+    // A board keeps every column of its field, so cards can be dropped into an empty one.
+    if (d.showEmptyGroups || d.layout === 'board') {
       include = groupUniverse(this.store, group);
       // keep empty status columns inside the view tab / status filter
       if (include && group === 'status') {
@@ -813,6 +889,35 @@ export class IssueBoard {
     () => new Set(this.columns().flatMap((c) => c.items.map((i) => i.id))),
   );
   protected readonly shown = computed(() => this.matching().size);
+
+  // ───────────────────────── timeline layout ─────────────────────────
+
+  protected readonly timeline = viewChild(TimelineChart);
+  protected readonly zooms = ZOOMS;
+  protected readonly bandLabel = computed(() => (this.d().timelineGroup === 'project' ? 'Project' : 'Milestone'));
+  /** The bar colours, named after the workspace's own statuses. */
+  protected readonly legend = computed(() => {
+    const statuses = this.store.settings().statuses.issue;
+    return (['todo', 'in_progress', 'in_review', 'done'] as const).map((type) => {
+      const entry = resolveStatusEntry(statuses, type);
+      const color = entry?.color ?? STATUS_TONE[type];
+      return { label: entry?.name ?? type, color, fill: mix(color, 33) };
+    });
+  });
+  /** Every task that passed the filters and the search (the timeline places the dated, open ones). */
+  protected readonly matchingIssues = computed<Issue[]>(() => this.columns().flatMap((c) => c.items));
+  /** Open projects (all with "Show completed projects"); while filtering, only those that still have a task in view. */
+  protected readonly timelineProjects = computed(() => {
+    const statuses = this.store.settings().statuses.project;
+    const projects = this.store.projects().filter((p) => {
+      if (this.d().showCompleted) return true;
+      const type = statusTypeOf(statuses, p.status);
+      return type !== 'completed' && type !== 'canceled';
+    });
+    if (!this.filters().length && !this.search().trim() && !this.baseFilters().length) return projects;
+    const withTasks = new Set(this.matchingIssues().map((i) => i.projectId));
+    return projects.filter((p) => withTasks.has(p.id));
+  });
 
   /** Sub-tasks nest under their parent (list and flow layouts; the board shows them as cards). */
   protected readonly nested = computed(() => this.d().layout !== 'board' && this.d().nested);
@@ -997,7 +1102,7 @@ export class IssueBoard {
       const d = this.state();
       if (key !== loadedKey) {
         loadedKey = key;
-        this.state.set(readDisplay(key));
+        this.state.set(readDisplay(key, untracked(() => this.displayBase())));
         return;
       }
       writeDisplay(key, d);
@@ -1061,6 +1166,24 @@ export class IssueBoard {
         });
       });
     });
+    // `?layout=board` (old /board and /timeline links): switch once, then leave the URL to the filters.
+    effect(() => {
+      const wanted = this.urlLayout();
+      if (!wanted) return;
+      untracked(() => {
+        if ((this.layoutChoices() as readonly string[]).includes(wanted)) this.patch({ layout: wanted as IssueLayout });
+        void this.router.navigate([], { queryParams: { layout: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      });
+    });
+    // A bound view's filters are the view's: follow them when they change (here, in another tab, or live).
+    effect(() => {
+      const b = this.bound();
+      if (!b) return;
+      untracked(() => {
+        if (!sameFilters(b.filters, this.filters())) this.filters.set([...b.filters]);
+        if (this.match() !== 'all') this.match.set('all');
+      });
+    });
     // Prev / next on the detail page follow this order.
     effect(() => this.actions.navOrder.set(this.ordered()));
     inject(DestroyRef).onDestroy(() => {
@@ -1072,17 +1195,52 @@ export class IssueBoard {
   // ───────────────────────── display ─────────────────────────
 
   protected patch(p: Partial<IssueDisplay>): void {
+    const { layout, groupBy, sortField, sortDir, ...rest } = p;
+    if (this.bound()) {
+      // What a saved view stores goes to the view; the rest (properties, density, zoom…) stays personal.
+      const toView: Partial<BoundQuery> = {
+        ...(layout ? { layout } : {}),
+        ...(groupBy ? { groupBy } : {}),
+        ...(sortField ? { sortField } : {}),
+        ...(sortDir ? { sortDir } : {}),
+      };
+      if (Object.keys(toView).length) this.boundChange.emit(toView);
+      if (Object.keys(rest).length) this.state.update((d) => ({ ...d, ...rest }));
+      return;
+    }
     this.state.update((d) => ({ ...d, ...p }));
   }
 
-  protected setGroup(field: string | null): void {
-    this.patch({ groupBy: (field ?? 'none') as IssueGroup });
+  /** The person's filters: a bound view saves them, everything else remembers them here. */
+  protected setFilters(filters: ViewFilter[]): void {
+    this.filters.set(filters);
+    if (this.bound()) this.boundChange.emit({ filters });
   }
 
-  protected setSort(sort: { field: string; direction: 'asc' | 'desc' } | null): void {
-    if (sort && (SORTS as readonly string[]).includes(sort.field)) {
-      this.patch({ sortField: sort.field as IssueSort, sortDir: sort.direction });
-    }
+  /** Display · Reset: the defaults (a view's own settings, inside a view), on the layout in use. */
+  protected resetDisplay(): void {
+    const base = this.displayBase();
+    // Zoom and grouping of the timeline live in its toolbar, not in the menu this resets.
+    this.state.update((d) => ({
+      ...base,
+      hidden: [...base.hidden],
+      layout: d.layout,
+      zoom: d.zoom,
+      timelineGroup: d.timelineGroup,
+    }));
+  }
+
+  /** "Save as view": a saved view with these filters, grouping and ordering. */
+  protected saveAsView(): void {
+    const d = this.d();
+    const group = this.effectiveGroup();
+    this.ui.openCreate('view', {
+      entity: 'issue',
+      layout: d.layout,
+      filters: [...(this.showBase() ? this.baseFilters() : []), ...this.filters()],
+      sort: { field: d.sortField, direction: d.sortDir },
+      ...(group !== 'none' ? { groupBy: group } : {}),
+    });
   }
 
   // ───────────────────────── sub-task tree ─────────────────────────
@@ -1134,7 +1292,7 @@ export class IssueBoard {
   // ───────────────────────── filters ─────────────────────────
 
   protected clearFilters(): void {
-    this.filters.set([]);
+    this.setFilters([]);
     this.search.set('');
     this.match.set('all');
     const first = this.statusPresets()[0];
@@ -1143,7 +1301,7 @@ export class IssueBoard {
 
   /** Filter · F: open the "add filter" menu (properties, then values). */
   openFilter(): void {
-    this.filterBar()?.openAdd();
+    this.filterButton()?.open();
   }
 
   // ───────────────────────── create / move ─────────────────────────

@@ -18,6 +18,7 @@ import {
   type Issue,
   type IssueStatus,
   type TramaStore,
+  type ViewFilter,
 } from '../../core';
 import { oneOf, readJson, writeJson } from '../../core/stores/storage';
 import type { PickOption } from '../../shared/picker';
@@ -178,7 +179,11 @@ export function tabStatuses(tab: IssueViewTab): readonly IssueStatus[] | null {
 
 // ───────────────────────── display options ─────────────────────────
 
-export type IssueLayout = 'list' | 'board';
+export type IssueLayout = 'list' | 'board' | 'timeline';
+export const LAYOUTS: readonly IssueLayout[] = ['list', 'board', 'timeline'];
+/** Timeline layout: the width of a day, and what the bands are. */
+export type TimelineZoom = 'week' | 'month' | 'quarter';
+export type TimelineBands = 'milestone' | 'project';
 export type IssueGroup =
   | 'status'
   | 'kind'
@@ -209,6 +214,19 @@ export interface IssueDisplay {
   hidden: IssueProp[];
   /** List layout: show sub-tasks nested under their parent (a collapsible tree). */
   nested: boolean;
+  /** Timeline layout: zoom, bands, and whether finished projects stay on the axis. */
+  zoom: TimelineZoom;
+  timelineGroup: TimelineBands;
+  showCompleted: boolean;
+}
+
+/** What a saved task view stores of a table: its filters, layout, grouping and ordering. */
+export interface BoundQuery {
+  filters: readonly ViewFilter[];
+  layout: IssueLayout;
+  groupBy: IssueGroup;
+  sortField: IssueSort;
+  sortDir: 'asc' | 'desc';
 }
 
 export const GROUPS: readonly IssueGroup[] = [
@@ -269,24 +287,28 @@ export const DEFAULT_DISPLAY: IssueDisplay = {
   // type, project and labels are opt-in from Display.
   hidden: ['kind', 'project', 'labels'],
   nested: true,
+  zoom: 'month',
+  timelineGroup: 'milestone',
+  showCompleted: false,
 };
 
-export function readDisplay(key: string): IssueDisplay {
+/** The options stored under `key`; whatever is missing comes from `base` (a saved view's own settings, say). */
+export function readDisplay(key: string, base: IssueDisplay = DEFAULT_DISPLAY): IssueDisplay {
   const raw = readJson<IssueDisplay>(key) ?? {};
   return {
-    layout: oneOf(raw.layout, ['list', 'board'], DEFAULT_DISPLAY.layout),
-    groupBy: oneOf(raw.groupBy, GROUPS, DEFAULT_DISPLAY.groupBy),
-    sortField: oneOf(raw.sortField, SORTS, DEFAULT_DISPLAY.sortField),
-    sortDir: oneOf(raw.sortDir, ['asc', 'desc'], DEFAULT_DISPLAY.sortDir),
-    showEmptyGroups:
-      typeof raw.showEmptyGroups === 'boolean'
-        ? raw.showEmptyGroups
-        : DEFAULT_DISPLAY.showEmptyGroups,
-    density: oneOf(raw.density, ['comfortable', 'compact'], DEFAULT_DISPLAY.density),
+    layout: oneOf(raw.layout, LAYOUTS, base.layout),
+    groupBy: oneOf(raw.groupBy, GROUPS, base.groupBy),
+    sortField: oneOf(raw.sortField, SORTS, base.sortField),
+    sortDir: oneOf(raw.sortDir, ['asc', 'desc'], base.sortDir),
+    showEmptyGroups: typeof raw.showEmptyGroups === 'boolean' ? raw.showEmptyGroups : base.showEmptyGroups,
+    density: oneOf(raw.density, ['comfortable', 'compact'], base.density),
     hidden: Array.isArray(raw.hidden)
       ? raw.hidden.filter((p): p is IssueProp => (PROPS as readonly string[]).includes(p))
-      : [...DEFAULT_DISPLAY.hidden],
-    nested: typeof raw.nested === 'boolean' ? raw.nested : DEFAULT_DISPLAY.nested,
+      : [...base.hidden],
+    nested: typeof raw.nested === 'boolean' ? raw.nested : base.nested,
+    zoom: oneOf(raw.zoom, ['week', 'month', 'quarter'], base.zoom),
+    timelineGroup: oneOf(raw.timelineGroup, ['milestone', 'project'], base.timelineGroup),
+    showCompleted: typeof raw.showCompleted === 'boolean' ? raw.showCompleted : base.showCompleted,
   };
 }
 

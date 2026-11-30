@@ -62,7 +62,7 @@ let nextId = 0;
   imports: [LucideDynamicIcon, OptionLeading],
   host: { class: 'block w-72 text-[13px]', '(keydown)': 'onKey($event)' },
   template: `
-    @if (stage() === 'values' && def(); as d) {
+    @if (stage() === 'values' && !nested() && def(); as d) {
       <div
         class="border-border text-faint flex h-8 items-center gap-1.5 border-b px-2 font-mono text-[10.5px] tracking-[0.06em] uppercase"
       >
@@ -73,7 +73,7 @@ let nextId = 0;
             class="hover:text-foreground hover:bg-hover -ml-0.5 inline-flex size-5 items-center justify-center outline-none"
             aria-label="Back to properties"
             (mousedown)="$event.preventDefault()"
-            (click)="back()"
+            (click)="goBack()"
           >
             <svg [lucideIcon]="backIcon" [size]="13"></svg>
           </button>
@@ -95,7 +95,7 @@ let nextId = 0;
           [attr.aria-controls]="uid + '-list'"
           [attr.aria-activedescendant]="rows().length ? uid + '-' + active() : null"
           [attr.aria-label]="stage() === 'fields' ? 'Filter by property' : 'Search values'"
-          [placeholder]="stage() === 'fields' ? 'Filter by…' : 'Search…'"
+          [placeholder]="stage() === 'fields' ? 'Filter by…' : 'Filter…'"
           [value]="query()"
           (input)="setQuery($any($event.target).value)"
         />
@@ -143,7 +143,9 @@ let nextId = 0;
                 @if (r.option.hint) {
                   <span class="text-faint shrink-0 font-mono text-[10.5px]">{{ r.option.hint }}</span>
                 }
-                <span class="text-faint ml-auto shrink-0 pl-2 font-mono text-[10.5px] tabular-nums">{{ r.count }}</span>
+                <span class="text-faint ml-auto shrink-0 pl-2 text-[11.5px] tabular-nums whitespace-nowrap">{{
+                  r.count === 1 ? '1 ' + noun() : r.count + ' ' + nouns()
+                }}</span>
               }
             }
           </div>
@@ -222,6 +224,7 @@ let nextId = 0;
 
     <div
       class="border-border text-faint flex items-center gap-3 border-t px-3 py-1.5 font-mono text-[10.5px]"
+      [class.hidden]="nested()"
       aria-hidden="true"
     >
       <span>↑↓ move</span>
@@ -248,10 +251,19 @@ export class FilterMenu implements OnInit {
   readonly ctx = input<QueryContext>({});
   /** Open straight at this property's values (a chip's value segment): no property list, no going back. */
   readonly field = input<string | null>(null);
+  /**
+   * A submenu of the "Add filter" menu: no header or key hints, and Esc / ← / ⌫ on an empty search go
+   * back to the property list (`back`) instead of closing.
+   */
+  readonly nested = input(false);
+  /** Put the cursor in the search field on open (off when the submenu opened on hover). */
+  readonly autofocus = input(true);
 
   readonly filtersChange = output<ViewFilter[]>();
   /** The menu has nothing more to ask: the owner closes the popover. */
   readonly done = output<void>();
+  /** Nested only: return to the property list. */
+  readonly back = output<void>();
 
   protected readonly uid = `fm${nextId++}`;
   protected readonly stage = signal<'fields' | 'values'>('fields');
@@ -282,6 +294,9 @@ export class FilterMenu implements OnInit {
     return f ? operatorOf(f, d.kind) : defaultOperator(d);
   });
   protected readonly canGoBack = computed(() => this.stage() === 'values' && !this.startedAtValues);
+  /** What the counts call one / several items ("1 task", "40 tasks"). */
+  protected readonly noun = computed(() => (this.entity() === 'project' ? 'project' : 'task'));
+  protected readonly nouns = computed(() => `${this.noun()}s`);
 
   protected readonly mode = computed<Mode>(() => {
     if (this.stage() === 'fields') return 'list';
@@ -387,6 +402,7 @@ export class FilterMenu implements OnInit {
     effect(() => {
       this.mode();
       this.stage();
+      if (!this.autofocus()) return;
       setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('input')?.focus());
     });
   }
@@ -413,7 +429,7 @@ export class FilterMenu implements OnInit {
     this.stage.set('values');
   }
 
-  protected back(): void {
+  protected goBack(): void {
     if (!this.canGoBack()) return;
     this.current.set(null);
     this.query.set('');
@@ -479,7 +495,8 @@ export class FilterMenu implements OnInit {
       case 'Escape':
         e.preventDefault();
         e.stopPropagation();
-        this.done.emit();
+        if (this.nested()) this.back.emit();
+        else this.done.emit();
         return;
       case 'ArrowDown':
       case 'ArrowUp': {
@@ -517,9 +534,14 @@ export class FilterMenu implements OnInit {
       }
       case 'Backspace':
       case 'ArrowLeft':
-        if (this.canGoBack() && this.mode() === 'list' && this.query() === '') {
+        if (this.mode() !== 'list' || this.query() !== '') return;
+        if (this.canGoBack()) {
           e.preventDefault();
-          this.back();
+          this.goBack();
+        } else if (this.nested()) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.back.emit();
         }
         return;
     }

@@ -174,13 +174,10 @@ export const routes: Routes = [
         title: 'Tasks · Trama',
         loadComponent: () => import('./features/issues/issue-page').then((m) => m.IssuePage),
       },
-      {
-        // The same task table, fixed to the board layout (v3 sidebar "Board").
-        path: 'board',
-        title: 'Board · Trama',
-        data: { layout: 'board' },
-        loadComponent: () => import('./features/issues/issue-page').then((m) => m.IssuePage),
-      },
+      // Board and Timeline are layouts of Tasks (its Display menu); old links open Tasks in that layout.
+      { path: 'board', pathMatch: 'full', redirectTo: 'tasks?layout=board' },
+      { path: 'timeline', pathMatch: 'full', redirectTo: 'tasks?layout=timeline' },
+      { path: 'roadmap', pathMatch: 'full', redirectTo: 'tasks?layout=timeline' },
       {
         path: 'tasks/:key',
         title: 'Task · Trama',
@@ -190,13 +187,6 @@ export const routes: Routes = [
       // Old shared links: /issues and /issues/:key keep working.
       { path: 'issues', pathMatch: 'full', redirectTo: 'tasks' },
       { path: 'issues/:key', redirectTo: 'tasks/:key' },
-      { path: 'roadmap', pathMatch: 'full', redirectTo: 'timeline' },
-      {
-        path: 'timeline',
-        title: 'Timeline · Trama',
-        loadComponent: () =>
-          import('./features/timeline/timeline-page').then((m) => m.TimelinePage),
-      },
       {
         path: 'timer',
         title: 'Time · Trama',
