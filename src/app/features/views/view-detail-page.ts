@@ -38,7 +38,7 @@ import { PageHeader } from '../../shared/page-header';
 import { PriorityIcon } from '../../shared/priority-icon';
 import { StatusIcon } from '../../shared/status';
 import { IssueBoard } from '../issues/issue-board';
-import type { IssueGroup, IssueSort } from '../issues/issue-model';
+import type { BoundQuery, IssueDisplay, IssueGroup, IssueLayout, IssueSort } from '../issues/issue-model';
 import { IssueCommandDialog } from '../issues/issue-prop';
 import { TimelineView } from '../timeline/timeline-view';
 import { InlineText } from '../../shared/inline-edit';
@@ -155,6 +155,8 @@ type PageLayout = 'list' | 'board' | 'timeline';
         </span>
         <span actions class="flex items-center gap-1.5">
           <app-view-share [view]="v" />
+          <!-- task views pick their layout in the Display menu, like Tasks -->
+          @if (v.entity !== 'issue') {
           <hlm-toggle-group
             type="single"
             variant="outline"
@@ -197,24 +199,81 @@ type PageLayout = 'list' | 'board' | 'timeline';
               </button>
             }
           </hlm-toggle-group>
+          }
         </span>
 
-        <!-- filter / sort / group row: the shared filter bar -->
-        <app-filter-bar
-          class="px-4 py-2 sm:px-6"
-          [entity]="v.entity"
-          [filters]="v.filters"
-          [sort]="v.sort ?? null"
-          [groupBy]="effectiveGroup()"
-          [columns]="layout() === 'board'"
-          [canEdit]="canEdit()"
-          (filtersChange)="setFilters($event)"
-          (sortChange)="setSort($event)"
-          (groupByChange)="setGroup($event)"
-        />
+        <!-- filter / sort / group row: the shared filter bar (task views have the task table's own toolbar) -->
+        @if (v.entity !== 'issue') {
+          <app-filter-bar
+            class="px-4 py-2 sm:px-6"
+            [entity]="v.entity"
+            [filters]="v.filters"
+            [sort]="v.sort ?? null"
+            [groupBy]="effectiveGroup()"
+            [columns]="layout() === 'board'"
+            [canEdit]="canEdit()"
+            (filtersChange)="setFilters($event)"
+            (sortChange)="setSort($event)"
+            (groupByChange)="setGroup($event)"
+          />
+        }
       </app-page-header>
 
-      @if (rows().length === 0) {
+      @if (v.entity === 'issue') {
+        <!--
+          The one task table of the app. Who may change the view edits it in place (toolbar → the view);
+          people who can only view it get their own filters and display on top when the owner allows it
+          ("open"), or just the view as saved ("locked").
+        -->
+        <div class="flex min-h-0 flex-1 flex-col">
+          @switch (access()) {
+            @case ('edit') {
+              <app-issue-board
+                [issues]="allIssues()"
+                [bound]="boundQuery()"
+                (boundChange)="saveBound($event)"
+                [displayDefaults]="viewDisplay()"
+                [layouts]="issueLayouts"
+                [statusBar]="false"
+                [showCreate]="false"
+                [stateKey]="'view.' + v.id"
+                [storageKey]="'trama.view.' + v.id + '.display.v1'"
+                [dropPrefix]="'view-issue-col'"
+              />
+            }
+            @case ('open') {
+              <app-issue-board
+                [issues]="allIssues()"
+                [baseFilters]="v.filters"
+                [showBase]="true"
+                [displayDefaults]="viewDisplay()"
+                [layouts]="issueLayouts"
+                [statusBar]="false"
+                [showCreate]="false"
+                [stateKey]="'view.' + v.id"
+                [storageKey]="'trama.view.' + v.id + '.display.v1'"
+                [dropPrefix]="'view-issue-col'"
+              />
+            }
+            @default {
+              <app-issue-board
+                [issues]="allIssues()"
+                [baseFilters]="v.filters"
+                [showBase]="true"
+                [controls]="false"
+                [statusBar]="false"
+                [showCreate]="false"
+                [forceLayout]="layout()"
+                [forceGroup]="issueGroup()"
+                [forceSort]="issueSort()"
+                [stateKey]="'view.' + v.id"
+                [dropPrefix]="'view-issue-col'"
+              />
+            }
+          }
+          <app-issue-command-dialog />
+        </div>
+      } @else if (rows().length === 0) {
         <app-empty-state
           [icon]="layers"
           title="Nothing in this view"
@@ -230,23 +289,6 @@ type PageLayout = 'list' | 'board' | 'timeline';
             </button>
           }
         </app-empty-state>
-      } @else if (v.entity === 'issue') {
-        <!-- the one task table of the app, told the view's query instead of letting the user pick -->
-        <div class="flex min-h-0 flex-1 flex-col">
-          <app-issue-board
-            [issues]="allIssues()"
-            [baseFilters]="v.filters"
-            [toolbar]="false"
-            [statusBar]="false"
-            [showCreate]="false"
-            [forceLayout]="layout() === 'board' ? 'board' : 'list'"
-            [forceGroup]="issueGroup()"
-            [forceSort]="issueSort()"
-            [stateKey]="'view.' + v.id"
-            [dropPrefix]="'view-issue-col'"
-          />
-          <app-issue-command-dialog />
-        </div>
       } @else if (layout() === 'board') {
         <div class="flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 py-3 sm:px-5">
           @for (g of groups(); track g.key) {
@@ -363,8 +405,8 @@ export class ViewDetailPage {
   protected readonly statusEntity = computed(
     () => STATUS_ENTITY[this.view()?.entity ?? 'issue'],
   );
-  /** Projects have start and target dates, so they can be drawn as a timeline. */
-  protected readonly supportsTimeline = computed(() => this.view()?.entity === 'project');
+  /** Tasks and projects both have dates, so both can be drawn as a timeline. */
+  protected readonly supportsTimeline = computed(() => !!this.view());
   protected readonly layout = computed<PageLayout>(() => {
     const l = this.view()?.layout;
     if (l === 'board') return 'board';
@@ -398,6 +440,27 @@ export class ViewDetailPage {
 
   // ── what a task view tells the shared task table ──
   protected readonly allIssues = computed(() => this.store.issues());
+  protected readonly issueLayouts: readonly IssueLayout[] = ['list', 'board', 'timeline'];
+  /**
+   * How this person meets the view: `edit` changes the view itself; view-only people get `open` (their own
+   * filters and display on top, never saved) or `locked` (the view as saved), as its sharing says.
+   */
+  protected readonly access = computed<'edit' | 'open' | 'locked'>(() => {
+    if (this.canEdit()) return 'edit';
+    return this.view()?.sharing.viewerControls === 'open' ? 'open' : 'locked';
+  });
+  /** The view's query as the task table's toolbar shows and edits it. */
+  protected readonly boundQuery = computed<BoundQuery | null>(() => {
+    const v = this.view();
+    if (!v) return null;
+    const s = this.issueSort();
+    return { filters: v.filters, layout: this.layout(), groupBy: this.issueGroup(), sortField: s.field, sortDir: s.direction };
+  });
+  /** Where the display starts for people who view it: the view's layout, grouping and ordering. */
+  protected readonly viewDisplay = computed<Partial<IssueDisplay>>(() => {
+    const s = this.issueSort();
+    return { layout: this.layout(), groupBy: this.issueGroup(), sortField: s.field, sortDir: s.direction };
+  });
   protected readonly issueGroup = computed<IssueGroup>(() => (this.effectiveGroup() ?? 'none') as IssueGroup);
   protected readonly issueSort = computed<{ field: IssueSort; direction: 'asc' | 'desc' }>(() => {
     const s = this.view()?.sort;
@@ -471,6 +534,20 @@ export class ViewDetailPage {
           : 'list';
     if (!value || next === this.layout()) return;
     this.patch({ layout: next });
+  }
+  /** A change made in the task table's toolbar, saved to the view. */
+  protected saveBound(change: Partial<BoundQuery>): void {
+    const v = this.view();
+    if (!v) return;
+    const cur = this.issueSort();
+    this.patch({
+      ...(change.filters ? { filters: [...change.filters] } : {}),
+      ...(change.layout ? { layout: change.layout } : {}),
+      ...(change.groupBy ? { groupBy: change.groupBy === 'none' ? null : change.groupBy } : {}),
+      ...(change.sortField || change.sortDir
+        ? { sort: { field: change.sortField ?? cur.field, direction: change.sortDir ?? cur.direction } }
+        : {}),
+    });
   }
   protected setGroup(field: string | null): void {
     this.patch({ groupBy: field });

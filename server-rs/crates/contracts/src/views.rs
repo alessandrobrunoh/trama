@@ -14,7 +14,7 @@ string_enum! {
 }
 
 string_enum! {
-    /// Layout of a saved view. `timeline` (Gantt) is offered for project views.
+    /// Layout of a saved view. `timeline` (Gantt) is offered for task and project views.
     pub enum ViewLayout {
         List = "list",
         Board = "board",
@@ -110,13 +110,29 @@ pub struct ShareGrant {
     pub level: ShareLevel,
 }
 
+string_enum! {
+    /// What people who may only view a shared view can do with it: see it exactly as saved, or
+    /// add their own filters and change the display for themselves (never saved to the view).
+    #[derive(Default)]
+    pub enum ViewerControls {
+        #[default]
+        Locked = "locked",
+        Open = "open",
+    }
+}
+
 /// Permission settings for a shareable object (saved views today).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct SharingSettings {
     /// Who can open it.
     pub visibility: ShareVisibility,
     /// Invited people.
     pub grants: Vec<ShareGrant>,
+    /// What view-only people may change for themselves. Settings stored before this field
+    /// existed read as `locked`.
+    #[serde(default)]
+    pub viewer_controls: ViewerControls,
 }
 
 /// A saved view.

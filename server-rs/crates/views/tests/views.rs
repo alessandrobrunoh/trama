@@ -112,43 +112,38 @@ async fn accepts_the_project_entity_and_timeline_layout() {
 }
 
 #[tokio::test]
-async fn refuses_the_timeline_on_issue_views_and_the_removed_decision_entity() {
+async fn task_views_can_be_timelines_and_the_decision_entity_stays_removed() {
     let Some(f) = fx().await else { return };
-    let res = f
-        .post(
-            &f.owner,
-            VIEWS,
-            json!({"name": "issue gantt", "entity": "issue", "layout": "timeline"}),
-        )
+    let gantt = f
+        .make(&f.owner, json!({"name": "issue gantt", "entity": "issue", "layout": "timeline"}))
         .await;
-    assert_eq!(res.status, StatusCode::BAD_REQUEST);
-    assert!(res.message().contains("timeline"), "{}", res.message());
+    assert_eq!(
+        (gantt["entity"].as_str(), gantt["layout"].as_str()),
+        (Some("issue"), Some("timeline"))
+    );
     assert_eq!(
         f.post(&f.owner, VIEWS, json!({"name": "decisions", "entity": "decision"})).await.status,
         StatusCode::BAD_REQUEST
     );
     let list = f.make(&f.owner, json!({"name": "Issues", "entity": "issue"})).await;
     let list_id = list["id"].as_str().unwrap();
-    assert_eq!(
-        f.patch(&f.owner, &uri(list_id), json!({"layout": "timeline"})).await.status,
-        StatusCode::BAD_REQUEST
-    );
-    let gantt =
-        f.make(&f.owner, json!({"name": "Gantt", "entity": "project", "layout": "timeline"})).await;
-    let gantt = uri(gantt["id"].as_str().unwrap());
-    // switching the entity under an existing timeline layout is refused too
-    assert_eq!(
-        f.patch(&f.owner, &gantt, json!({"entity": "issue"})).await.status,
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(
-        f.patch(&f.owner, &gantt, json!({"entity": "decision", "layout": "list"})).await.status,
-        StatusCode::BAD_REQUEST
-    );
-    let res = f.patch(&f.owner, &gantt, json!({"entity": "issue", "layout": "list"})).await;
+    let res = f.patch(&f.owner, &uri(list_id), json!({"layout": "timeline"})).await;
     assert_eq!(res.status, StatusCode::OK);
-    assert_eq!(res.body["entity"], "issue");
-    assert_eq!(f.get(&f.owner, &uri(list_id)).await.body["layout"], "list");
+    assert_eq!(res.body["layout"], "timeline");
+    let projects =
+        f.make(&f.owner, json!({"name": "Gantt", "entity": "project", "layout": "timeline"})).await;
+    let projects = uri(projects["id"].as_str().unwrap());
+    // the entity can change under a timeline: both have one
+    let res = f.patch(&f.owner, &projects, json!({"entity": "issue"})).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(
+        (res.body["entity"].as_str(), res.body["layout"].as_str()),
+        (Some("issue"), Some("timeline"))
+    );
+    assert_eq!(
+        f.patch(&f.owner, &projects, json!({"entity": "decision", "layout": "list"})).await.status,
+        StatusCode::BAD_REQUEST
+    );
     // a project view keeps its timeline when the entity is set to what it already is
     let keep =
         f.make(&f.owner, json!({"name": "K", "entity": "project", "layout": "timeline"})).await;
@@ -214,7 +209,10 @@ async fn creates_a_project_timeline_view_and_trims_the_name() {
     assert_eq!(v["ownerId"], "owner");
     assert_eq!(v["workspaceId"], "ws_acme");
     assert_eq!(v["shared"], false);
-    assert_eq!(v["sharing"], json!({"visibility": "private", "grants": []}));
+    assert_eq!(
+        v["sharing"],
+        json!({"visibility": "private", "grants": [], "viewerControls": "locked"})
+    );
     assert_eq!(v["filters"], json!([]));
     assert!(v["id"].as_str().unwrap().starts_with("vw_"));
     // optional fields are omitted, never null
@@ -451,6 +449,36 @@ async fn read_only_invitees_cannot_edit_editors_edit_content_but_not_sharing() {
     assert_eq!(
         f.patch(&f.viewer, &uri(&id), json!({"name": "x"})).await.status,
         StatusCode::FORBIDDEN
+    );
+    f.w.drop().await;
+}
+
+#[tokio::test]
+async fn the_owner_chooses_what_view_only_people_may_change_and_it_survives_other_edits() {
+    let Some(f) = fx().await else { return };
+    let id = f.owned(json!({"visibility": "workspace"})).await;
+    // views start locked, and settings stored before the field existed read as locked
+    assert_eq!(f.get(&f.u2, &uri(&id)).await.body["sharing"]["viewerControls"], "locked");
+    let res = f.patch(&f.owner, &uri(&id), json!({"sharing": {"viewerControls": "open"}})).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["sharing"]["viewerControls"], "open");
+    assert_eq!(res.body["sharing"]["visibility"], "workspace");
+    // changing visibility or inviting someone keeps it
+    let res = f.patch(&f.owner, &uri(&id), json!({"sharing": {"visibility": "link"}})).await;
+    assert_eq!(res.body["sharing"]["viewerControls"], "open");
+    let res =
+        f.post(&f.owner, &format!("{}/invite", uri(&id)), json!({"emails": ["u3@test.dev"]})).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.message());
+    assert_eq!(res.body["sharing"]["viewerControls"], "open");
+    // a view-only member reads it but cannot change it
+    assert_eq!(f.get(&f.u2, &uri(&id)).await.body["sharing"]["viewerControls"], "open");
+    assert_eq!(
+        f.patch(&f.u2, &uri(&id), json!({"sharing": {"viewerControls": "locked"}})).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        f.patch(&f.owner, &uri(&id), json!({"sharing": {"viewerControls": "maybe"}})).await.status,
+        StatusCode::BAD_REQUEST
     );
     f.w.drop().await;
 }

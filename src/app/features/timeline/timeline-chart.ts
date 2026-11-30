@@ -410,7 +410,7 @@ interface Band extends AxisBand {
                           [hlmTooltip]="row.tip"
                           position="top"
                         >
-                          @if (row.bar.avatar && vis.title) {
+                          @if (row.bar.avatar && vis.avatar) {
                             <app-actor-avatar
                               class="[&_*]:rounded-none!"
                               [actor]="{ type: 'user', id: row.issue.assigneeId }"
@@ -461,6 +461,8 @@ export class TimelineChart {
 
   /** Projects to draw (already filtered by the page). */
   readonly projects = input<readonly Project[]>([]);
+  /** Tasks to place on the axis (already filtered by the page); null = every task. */
+  readonly issues = input<readonly Issue[] | null>(null);
   readonly zoom = input<Zoom>('month');
   readonly group = input<TimelineGroup>('milestone');
 
@@ -525,7 +527,7 @@ export class TimelineChart {
     const inScope = new Set(this.projects().map((p) => p.id));
     const items: Item[] = [];
     let undated = 0;
-    for (const issue of this.store.issues()) {
+    for (const issue of this.issues() ?? this.store.issues()) {
       if (issue.projectId && !inScope.has(issue.projectId)) continue;
       const type = statusTypeOf(types, issue.status);
       const open = type !== 'done' && type !== 'canceled';
@@ -736,14 +738,19 @@ export class TimelineChart {
     });
   }
 
-  /** Bring the week of today to the left edge. */
+  /**
+   * Bring today into view about a quarter of the way in, snapped to a week: open bars run up to today, so the
+   * weeks before it are what shows how long work has been going (with today at the edge they were all cut off).
+   */
   scrollToToday(smooth = true): void {
     this.now.set(new Date());
     const el = this.scroller()?.nativeElement;
     if (!el) return;
     const scale = this.scale();
     const week = startOfWeek(startOfDay(this.now()), { weekStartsOn: this.store.weekStartsOn() });
-    const left = Math.max(0, dateX(scale, scale.zoom === 'quarter' ? addDays(week, -14) : week));
+    const shownDays = (el.clientWidth - LABEL_WIDTH) / scale.pxPerDay;
+    const weeksBack = Math.max(1, Math.floor((shownDays * 0.25) / 7));
+    const left = Math.max(0, dateX(scale, addDays(week, -7 * weeksBack)));
     el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
     this.measure();
   }
@@ -761,11 +768,15 @@ export class TimelineChart {
    * The part of a bar that is on screen: a bar that started before the window keeps its title in view
    * (padded past the hidden part), and one with too little showing puts its title after the bar instead.
    */
-  protected visible(row: TaskRow): { pad: number; title: boolean } {
+  protected visible(row: TaskRow): { pad: number; title: boolean; avatar: boolean } {
     const v = this.view();
     const start = Math.max(row.bar.left, v.left);
     const end = Math.min(row.bar.left + row.bar.width, v.right);
-    return { pad: Math.max(0, start - row.bar.left), title: row.bar.title && end - start >= TITLE_INSIDE_MIN };
+    return {
+      pad: Math.max(0, start - row.bar.left),
+      title: row.bar.title && end - start >= TITLE_INSIDE_MIN,
+      avatar: end - start >= AVATAR_MIN,
+    };
   }
 
   /** Remember which part of the axis is in view. */

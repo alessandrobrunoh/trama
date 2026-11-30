@@ -1,5 +1,6 @@
 // The v3 cells of a task row / board card that edit in place: a v3 atom (status box, priority bars,
 // avatar, EST chip) as the trigger of the same searchable option popover the old glyph buttons opened.
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { LucideDynamicIcon, LucideUserPlus } from '@lucide/angular';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
@@ -19,10 +20,35 @@ const KEY: Record<CellField, string> = { status: 'S', priority: 'P', assignee: '
 @Component({
   selector: 'app-issue-cell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HlmPopoverImports, HlmTooltip, IssueOptionList, V3Status, V3Priority, ActorAvatar, LucideDynamicIcon],
+  imports: [
+    NgTemplateOutlet,
+    HlmPopoverImports,
+    HlmTooltip,
+    IssueOptionList,
+    V3Status,
+    V3Priority,
+    ActorAvatar,
+    LucideDynamicIcon,
+  ],
   host: { class: 'inline-flex shrink-0' },
   template: `
     @let i = issue();
+    <!-- A board has hundreds of cells: until one is used it is a plain button with a native title. The
+         popover and its tooltip are created on the first click (and stay for that cell). -->
+    @if (!armed()) {
+      <button
+        type="button"
+        class="focus-visible:ring-ring inline-flex items-center outline-none focus-visible:ring-1 disabled:pointer-events-none"
+        [class.hover:bg-hover]="canEdit()"
+        [disabled]="!canEdit()"
+        [attr.title]="canEdit() ? tip() : null"
+        [attr.aria-label]="tip()"
+        aria-haspopup="dialog"
+        (click)="arm($event)"
+      >
+        <ng-container *ngTemplateOutlet="atom" />
+      </button>
+    } @else {
     <hlm-popover class="flex" align="start" sideOffset="4" [state]="state()" (stateChanged)="state.set($event)">
       <button
         hlmPopoverTrigger
@@ -35,6 +61,15 @@ const KEY: Record<CellField, string> = { status: 'S', priority: 'P', assignee: '
         [attr.aria-label]="tip()"
         (click)="$event.stopPropagation()"
       >
+        <ng-container *ngTemplateOutlet="atom" />
+      </button>
+      <hlm-popover-content *hlmPopoverPortal="let ctx" class="w-60 p-0" (click)="$event.stopPropagation()">
+        <app-issue-option-list [field]="field()" [ids]="[i.id]" (done)="state.set('closed')" />
+      </hlm-popover-content>
+    </hlm-popover>
+    }
+
+    <ng-template #atom>
         @switch (field()) {
           @case ('status') {
             <v3-status [status]="i.status" />
@@ -67,11 +102,7 @@ const KEY: Record<CellField, string> = { status: 'S', priority: 'P', assignee: '
             }
           }
         }
-      </button>
-      <hlm-popover-content *hlmPopoverPortal="let ctx" class="w-60 p-0" (click)="$event.stopPropagation()">
-        <app-issue-option-list [field]="field()" [ids]="[i.id]" (done)="state.set('closed')" />
-      </hlm-popover-content>
-    </hlm-popover>
+    </ng-template>
   `,
 })
 export class IssueCell {
@@ -82,6 +113,16 @@ export class IssueCell {
   readonly showLabel = input(true);
 
   protected readonly state = signal<'open' | 'closed'>('closed');
+  /** The popover exists (the cell was used once). */
+  protected readonly armed = signal(false);
+
+  /** First click: create the popover, then open it once its trigger is in place. */
+  protected arm(e: MouseEvent): void {
+    e.stopPropagation();
+    e.preventDefault();
+    this.armed.set(true);
+    setTimeout(() => this.state.set('open'));
+  }
   protected readonly assignIcon = LucideUserPlus;
   protected readonly canEdit = computed(() => this.store.can('member'));
   protected readonly hasEstimate = computed(() => {

@@ -14,7 +14,7 @@ pub const VIEW_LAYOUTS: [ViewLayout; 3] =
     [ViewLayout::List, ViewLayout::Board, ViewLayout::Timeline];
 
 /// Entities that carry dates, so a timeline (Gantt) layout makes sense for them.
-const TIMELINE_ENTITIES: [ViewEntity; 1] = [ViewEntity::Project];
+const TIMELINE_ENTITIES: [ViewEntity; 2] = [ViewEntity::Issue, ViewEntity::Project];
 
 /// `VIEW_ENTITIES.includes(entity)` for a stored string.
 #[must_use]
@@ -74,14 +74,9 @@ mod tests {
     }
 
     #[test]
-    fn the_timeline_is_for_project_views_only() {
+    fn task_and_project_views_can_both_be_timelines() {
         assert_eq!(view_layout_problem(ViewEntity::Project, "timeline"), None);
-        let problem = view_layout_problem(ViewEntity::Issue, "timeline").unwrap();
-        assert!(problem.contains("timeline"));
-        assert_eq!(
-            problem,
-            "The timeline layout is only available for project views, not issue views"
-        );
+        assert_eq!(view_layout_problem(ViewEntity::Issue, "timeline"), None);
         assert_eq!(view_layout_problem(ViewEntity::Issue, "board"), None);
         assert_eq!(view_layout_problem(ViewEntity::Project, "list"), None);
         // a retired entity is not a view entity

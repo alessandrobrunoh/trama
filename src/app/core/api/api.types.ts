@@ -44,6 +44,7 @@ import type {
   ViewEntity,
   ViewFilter,
   ViewLayout,
+  ViewerControls,
   Workspace,
 } from '../contracts/domain';
 
@@ -323,6 +324,7 @@ export interface CreateViewInput {
 export interface SharingInput {
   visibility?: ShareVisibility;
   grants?: ShareGrant[];
+  viewerControls?: ViewerControls;
 }
 export interface InviteViewInput {
   /** Existing workspace members, by email. */

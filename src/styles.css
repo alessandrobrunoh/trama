@@ -1215,6 +1215,18 @@ html[data-keyboard='open'] .mobile-fab {
 .cdk-drag-placeholder {
   opacity: 0.35;
 }
+/* The board's card in hand (shared/kanban.ts): a copy appended to the body, tilted with a blue outline. */
+.kanban-preview {
+  content-visibility: visible;
+  outline: 1px solid var(--delta-line);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.6);
+  will-change: transform;
+}
+/* No descendant selector: toggling the class must not restyle the whole page. */
+body.kanban-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
 .cdk-drop-list-receiving {
   background: color-mix(in srgb, var(--primary) 6%, transparent);
 }

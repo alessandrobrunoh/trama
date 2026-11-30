@@ -9,13 +9,21 @@ import {
   LucideLink2,
   LucideLock,
   LucideRotateCcw,
+  LucideSlidersHorizontal,
   LucideUsers,
   LucideX,
 } from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
-import { Clipboard, TramaStore, type SavedView, type ShareLevel, type ShareVisibility } from '../../core';
+import {
+  Clipboard,
+  TramaStore,
+  type SavedView,
+  type ShareLevel,
+  type ShareVisibility,
+  type ViewerControls,
+} from '../../core';
 import { V3NameAvatar } from './view-atoms';
 import { canManageViewSharing, publicViewUrl } from './view-access';
 
@@ -143,6 +151,43 @@ const ROW_ON = 'bg-primary/10 border-primary/40';
                   [value]="o.value"
                   [disabled]="o.value !== 'private' && !canShare()"
                   [class]="rowClass(o.value)"
+                  class="cursor-pointer"
+                  (click)="canManage() && (o.value === 'private' || canShare()) && setVisibility(o.value)"
+                >
+                  <span
+                    indicator
+                    class="border-faint group-data-[checked=true]:border-primary flex size-3.5 shrink-0 items-center justify-center border-[1.5px]"
+                  >
+                    <span class="group-data-[checked=true]:bg-primary size-1.5 bg-transparent"></span>
+                  </span>
+                  <svg [lucideIcon]="o.icon" [size]="14" class="text-faint shrink-0" aria-hidden="true"></svg>
+                  <span class="flex flex-col gap-px">
+                    <span class="text-foreground text-[13px] leading-[16px]">{{ o.title }}</span>
+                    <span class="text-faint font-mono text-[10.5px] leading-[13px]">{{ o.hint }}</span>
+                  </span>
+                </hlm-radio>
+              }
+            </hlm-radio-group>
+          </section>
+
+          <section class="border-border flex flex-col gap-0.5 border-t pt-3.5">
+            <h3 class="text-faint pb-0.5 font-mono text-[10px] leading-[12px] tracking-[1px]">
+              PEOPLE WHO CAN VIEW
+            </h3>
+            <hlm-radio-group
+              class="gap-0.5"
+              aria-label="What people who can view may change"
+              [value]="viewerControls()"
+              [disabled]="!canManage() || busy()"
+              (valueChange)="setViewerControls($event)"
+            >
+              @for (o of controlOptions; track o.value) {
+                <!-- the whole row picks (the radio alone only reacts on its square) -->
+                <hlm-radio
+                  [value]="o.value"
+                  [class]="controlClass(o.value)"
+                  class="cursor-pointer"
+                  (click)="canManage() && setViewerControls(o.value)"
                 >
                   <span
                     indicator
@@ -180,8 +225,8 @@ const ROW_ON = 'bg-primary/10 border-primary/40';
             <div class="bg-card flex items-start gap-2.5 px-3 py-2.5">
               <svg [lucideIcon]="eyeIcon" [size]="14" class="text-faint mt-0.5 shrink-0" aria-hidden="true"></svg>
               <p class="text-muted-foreground flex-1 text-[12px] leading-[18px]">
-                Visitors see this view's results, read-only. They can search inside it, but can't change
-                filters, grouping or display, or see anything else in the workspace.
+                Visitors without an account see this view's results, read-only. They can search inside it,
+                but can't change filters, grouping or display, or see anything else in the workspace.
               </p>
             </div>
           }
@@ -224,7 +269,18 @@ export class ViewShare {
     { value: 'link', title: 'Anyone with the link', hint: 'Public, read-only, no sign-in needed', icon: LucideGlobe },
   ];
 
+  protected readonly controlOptions: { value: ViewerControls; title: string; hint: string; icon: typeof LucideLock }[] = [
+    { value: 'locked', title: 'See it as saved', hint: 'Filters and display stay as you set them', icon: LucideLock },
+    {
+      value: 'open',
+      title: 'Filter and change the display',
+      hint: 'For themselves only; the view stays as saved',
+      icon: LucideSlidersHorizontal,
+    },
+  ];
+
   protected readonly visibility = computed(() => this.view().sharing.visibility);
+  protected readonly viewerControls = computed<ViewerControls>(() => this.view().sharing.viewerControls ?? 'locked');
   protected readonly isPublic = computed(() => this.visibility() === 'link');
   protected readonly triggerIcon = computed(() => VISIBILITY_ICON[this.visibility()]);
   protected readonly triggerLabel = computed(() => VISIBILITY_LABEL[this.visibility()]);
@@ -254,6 +310,21 @@ export class ViewShare {
     return value === this.visibility() ? `${ROW} ${ROW_ON}` : ROW;
   }
 
+  protected controlClass(value: ViewerControls): string {
+    return value === this.viewerControls() ? `${ROW} ${ROW_ON}` : ROW;
+  }
+
+  protected async setViewerControls(value: unknown): Promise<void> {
+    if (value !== 'locked' && value !== 'open') return;
+    if (value === this.viewerControls() || this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.store.shareView(this.view().id, { viewerControls: value });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   protected copyLink(): void {
     const v = this.view();
     const url = v.sharing.visibility === 'link' ? publicViewUrl(v) : null;
@@ -276,7 +347,7 @@ export class ViewShare {
 
   protected async setVisibility(value: unknown): Promise<void> {
     if (value !== 'private' && value !== 'workspace' && value !== 'link') return;
-    if (value === this.visibility()) return;
+    if (value === this.visibility() || this.busy()) return;
     this.busy.set(true);
     try {
       await this.store.shareView(this.view().id, { visibility: value });

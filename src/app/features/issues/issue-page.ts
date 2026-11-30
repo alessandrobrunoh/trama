@@ -1,8 +1,8 @@
-// The Tasks page (/:ws/tasks) and the Board page (/:ws/board): the one task table, with the v3 header
-// (Filter F · New task C) and a filter bar whose Status chip carries the old All / Active / Backlog /
-// Done / Drafts tabs. The Board route sets `data.layout = 'board'`. My tasks (/:ws/my-tasks, route data
-// `mine`) is the same table under a fixed "Assignee is me" scope, with its own list / board switch.
-import { ChangeDetectionStrategy, Component, computed, inject, input, viewChild } from '@angular/core';
+// The Tasks page (/:ws/tasks) and the Board page (/:ws/board): the one task table, each page a view of its
+// own (its own filters, search and Display options). Tasks shows the All / Active / Backlog / Done / Drafts
+// tabs; the Board route sets `data.layout = 'board'`. My tasks (/:ws/my-tasks, route data `mine`) is the
+// same table under a fixed "Assignee is me" scope; its list / board choice lives in Display.
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
@@ -39,7 +39,8 @@ const EMPTY: Record<IssueViewTab, { title: string; description: string }> = {
   },
 };
 
-const MY_LAYOUTS: readonly IssueLayout[] = ['list', 'board'];
+/** Tasks and My tasks show as a list, a board or a timeline (Display). */
+const LAYOUTS: readonly IssueLayout[] = ['list', 'board', 'timeline'];
 
 @Component({
   selector: 'app-issue-page',
@@ -57,9 +58,6 @@ const MY_LAYOUTS: readonly IssueLayout[] = ['list', 'board'];
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
     <ng-template appTopBarActions>
-      <button hlmBtn variant="outline" type="button" (click)="board()?.openFilter()">
-        Filter <app-kbd keys="f" />
-      </button>
       @if (store.allowed('createIssues')) {
         <button hlmBtn hlmTooltip="Report a bug, request or incident" (click)="create()">
           New task <app-kbd keys="c" />
@@ -79,14 +77,14 @@ const MY_LAYOUTS: readonly IssueLayout[] = ['list', 'board'];
       [status]="status()"
       [project]="project()"
       [layouts]="layouts()"
-      [pageSwitch]="!isMine()"
+      [urlLayout]="layout()"
       [syncUrl]="true"
       [urlFilters]="f()"
       [urlMatch]="match()"
       [baseFilters]="baseFilters()"
       [showBase]="isMine()"
-      [stateKey]="isMine() ? 'my-tasks' : 'issues'"
-      [storageKey]="isMine() ? 'trama.my-tasks.display.v1' : 'trama.issues.display.v1'"
+      [stateKey]="stateKey()"
+      [storageKey]="'trama.' + stateKey() + '.display.v1'"
       [createDefaults]="createDefaults()"
       [statusPresets]="presets()"
       [statusPreset]="tab()"
@@ -102,7 +100,6 @@ export class IssuePage {
   protected readonly store = inject(TramaStore);
   private readonly ui = inject(UiStore);
   private readonly router = inject(Router);
-  protected readonly board = viewChild(IssueBoard);
 
   /** From the parent `:workspaceSlug` route segment. */
   readonly workspaceSlug = input<string>();
@@ -112,7 +109,7 @@ export class IssuePage {
   readonly project = input<string>();
   /** Query `?view=active|backlog|done` (the Status chip's views; old tab links). */
   readonly view = input<string>();
-  /** Route data: `board` on /:ws/board. */
+  /** Query `?layout=board|timeline|list`: open in that layout (old /board and /timeline links). */
   readonly layout = input<string>();
   /** Route data: true on /:ws/my-tasks. */
   readonly mine = input<boolean>();
@@ -121,14 +118,14 @@ export class IssuePage {
   /** Query `?match=any`. */
   readonly match = input<string>();
 
-  protected readonly isBoard = computed(() => this.layout() === 'board');
   protected readonly isMine = computed(() => this.mine() === true);
   protected readonly layouts = computed<readonly IssueLayout[]>(() =>
-    this.isMine() ? MY_LAYOUTS : this.isBoard() ? ['board'] : ['list'],
+    LAYOUTS,
   );
   protected readonly slug = computed(() => this.store.slug() ?? this.workspaceSlug() ?? '');
-  /** The board has no Status chip (v3 · 04): it always shows every status as a column. */
-  protected readonly tab = computed(() => (this.isBoard() ? 'all' : asViewTab(this.view())));
+  /** Each page is a view of its own: its filters, search and display options are kept apart. */
+  protected readonly stateKey = computed(() => (this.isMine() ? 'my-tasks' : 'issues'));
+  protected readonly tab = computed(() => asViewTab(this.view()));
   protected readonly scope = computed(() => tabStatuses(this.tab()));
   /** The snapshot is still on its way and there is nothing to show yet: the loader replaces the empty state. */
   protected readonly awaitingTasks = computed(
@@ -140,7 +137,7 @@ export class IssuePage {
       : EMPTY[this.tab()],
   );
   protected readonly title = computed(() =>
-    this.isMine() ? 'My tasks' : this.isBoard() ? 'Board' : 'All tasks',
+    this.isMine() ? 'My tasks' : 'All tasks',
   );
   /** The fixed scope of My tasks: assigned to me. */
   protected readonly baseFilters = computed<readonly ViewFilter[]>(() => {

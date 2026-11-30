@@ -16,7 +16,7 @@ use trama_contracts::js;
 use trama_contracts::roles::Capability;
 use trama_contracts::views::{
     FilterValue, SavedView, ShareGrant, ShareLevel, ShareVisibility, SharingSettings, ViewEntity,
-    ViewFilter, ViewFilterOp, ViewLayout, ViewSort,
+    ViewFilter, ViewFilterOp, ViewLayout, ViewSort, ViewerControls,
 };
 use trama_core::ids::uid;
 use trama_core::time::to_iso;
@@ -40,6 +40,8 @@ pub struct SharingInput {
     pub visibility: Option<ShareVisibility>,
     /// Replaces the whole list of invited people.
     pub grants: Option<Vec<ShareGrant>>,
+    /// What view-only people may change for themselves.
+    pub viewer_controls: Option<ViewerControls>,
 }
 
 /// A view to create.
@@ -195,7 +197,8 @@ pub async fn create(
         entity: input.entity,
         sharing: default_sharing(),
     };
-    apply_sharing(&mut view, SharingSettings { visibility, grants }, &secrets);
+    let viewer_controls = sharing_input.viewer_controls.unwrap_or_default();
+    apply_sharing(&mut view, SharingSettings { visibility, grants, viewer_controls }, &secrets);
     let saved = insert(state, view).await?;
     Events::of(state)
         .publish(&ctx.workspace.id, LiveChange::created(LiveEventEntity::View, &saved.row.id));
@@ -249,7 +252,8 @@ pub async fn update(
             }
             None => view.sharing.grants.clone(),
         };
-        apply_sharing(&mut view, SharingSettings { visibility, grants }, &secrets);
+        let viewer_controls = sharing.viewer_controls.unwrap_or(view.sharing.viewer_controls);
+        apply_sharing(&mut view, SharingSettings { visibility, grants, viewer_controls }, &secrets);
     }
 
     if let Some(name) = &patch.name {
@@ -349,7 +353,7 @@ pub async fn invite(
     if grants.len() > MAX_GRANTS {
         return Err(too_many_grants());
     }
-    view.sharing = SharingSettings { visibility: view.sharing.visibility, grants };
+    view.sharing = SharingSettings { grants, ..view.sharing.clone() };
     view.row.sharing = to_json(&view.sharing);
     view.row.updated_at = chrono::Utc::now().fixed_offset();
     let saved = update_row(state, view).await?;

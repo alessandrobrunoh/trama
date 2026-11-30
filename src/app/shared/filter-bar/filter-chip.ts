@@ -1,16 +1,15 @@
-// The shell of one filter chip, as in the v3 design: one hairline box, "Status  is not Merged" (muted
-// property, then the operator and value). The owner projects the segments (each one its own trigger)
-// and the chip turns blue while it narrows the list. A filter that is on can be removed with the small
-// × that appears on the chip's corner on hover / focus.
+// The shell of one filter chip, Linear-style: one box split into segments by hairlines,
+// "[icon Status] [is] [● Backlog] [×]". The owner projects the segments (each one its own trigger); the
+// chip draws the remove segment at the end.
 // `CHIP_SEGMENT` is the class of one segment's button or span.
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { LucideDynamicIcon, LucideX } from '@lucide/angular';
 
 /** Class of a segment (a button or a plain span) inside a chip. */
 export const CHIP_SEGMENT =
-  'flex h-full max-w-64 items-center gap-1.5 outline-none focus-visible:underline disabled:pointer-events-none';
+  'flex h-full max-w-64 items-center gap-1.5 px-2 outline-none not-first:border-l not-first:border-border focus-visible:bg-hover disabled:pointer-events-none';
 /** A segment that opens something. */
-export const CHIP_SEGMENT_BUTTON = `${CHIP_SEGMENT} hover:text-foreground aria-expanded:text-foreground`;
+export const CHIP_SEGMENT_BUTTON = `${CHIP_SEGMENT} hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground`;
 
 @Component({
   selector: 'app-filter-chip',
@@ -18,8 +17,8 @@ export const CHIP_SEGMENT_BUTTON = `${CHIP_SEGMENT} hover:text-foreground aria-e
   imports: [LucideDynamicIcon],
   host: {
     class:
-      'group/chip relative inline-flex h-[22px] shrink-0 items-center gap-1.5 border px-2 font-mono text-[11px] leading-[14px] whitespace-nowrap',
-    '[class]': 'active() ? "border-delta-line/40 bg-delta-line/8" : "border-border"',
+      'inline-flex h-7 shrink-0 items-stretch overflow-hidden border text-[12.5px] leading-none whitespace-nowrap',
+    '[class]': 'active() ? "border-border-strong bg-card" : "border-border bg-transparent"',
     '[attr.role]': '"group"',
     '[attr.aria-label]': 'label()',
   },
@@ -28,11 +27,11 @@ export const CHIP_SEGMENT_BUTTON = `${CHIP_SEGMENT} hover:text-foreground aria-e
     @if (removable()) {
       <button
         type="button"
-        class="bg-secondary border-border-strong text-muted-foreground hover:text-foreground absolute -top-[7px] -right-[7px] z-[1] inline-flex size-3.5 items-center justify-center border opacity-0 outline-none group-focus-within/chip:opacity-100 group-hover/chip:opacity-100 focus-visible:opacity-100"
+        class="border-border text-muted-foreground hover:text-foreground hover:bg-hover flex w-7 items-center justify-center border-l outline-none focus-visible:bg-hover"
         [attr.aria-label]="'Remove ' + label() + ' filter'"
         (click)="removed.emit()"
       >
-        <svg [lucideIcon]="xIcon" [size]="9"></svg>
+        <svg [lucideIcon]="xIcon" [size]="13"></svg>
       </button>
     }
   `,
@@ -40,7 +39,7 @@ export const CHIP_SEGMENT_BUTTON = `${CHIP_SEGMENT} hover:text-foreground aria-e
 export class FilterChip {
   /** Accessible name: "Status is any of 3 statuses". */
   readonly label = input.required<string>();
-  /** The chip narrows the list: tinted blue. */
+  /** The chip narrows the list. */
   readonly active = input(false);
   readonly removable = input(true);
   readonly removed = output<void>();

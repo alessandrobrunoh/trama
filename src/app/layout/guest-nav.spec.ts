@@ -17,7 +17,7 @@ describe('what a guest gets in the app', () => {
   it('hides the workspace-wide places and keeps the work', () => {
     const segments = navForRole(ALL_NAV, true).map((n) => n.segment);
     for (const hidden of ['assistant', 'views', 'stats', 'connect']) expect(segments).not.toContain(hidden);
-    for (const shown of ['inbox', 'my-tasks', 'tasks', 'board', 'projects', 'timeline', 'timer'])
+    for (const shown of ['inbox', 'my-tasks', 'tasks', 'projects', 'timer'])
       expect(segments).toContain(shown);
   });
 

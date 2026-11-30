@@ -27,7 +27,10 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import {
@@ -51,9 +54,10 @@ import {
   type ViewEntity,
   type ViewFilter,
 } from '../../core';
-import { type PickOption } from '../../features/views/option-controls';
+import { OptionLeading, type PickOption } from '../../features/views/option-controls';
 import { fieldLabel, valueColor, valueGlyph, valueLabel } from '../../features/views/view-model';
 import { iconOfField, nounOfField } from './filter-fields';
+import { FilterAddButton } from './filter-add-menu';
 import { CHIP_SEGMENT, CHIP_SEGMENT_BUTTON, FilterChip } from './filter-chip';
 import { FilterMenu } from './filter-menu';
 
@@ -123,14 +127,45 @@ interface ViewChip {
   selector: 'app-filter-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    HlmButtonImports,
     HlmDropdownMenuImports,
     HlmPopoverImports,
+    LucideDynamicIcon,
+    OptionLeading,
+    FilterAddButton,
     FilterChip,
     FilterMenu,
   ],
-  host: { class: 'flex min-w-0 items-center gap-2.5 max-md:flex-nowrap md:flex-wrap' },
+  host: { class: 'flex min-w-0 items-center gap-2 max-md:flex-nowrap md:flex-wrap' },
   template: `
     <ng-content select="[leading]" />
+
+    @if (matchable() && activeCount() > 1) {
+      <app-filter-chip label="Match" [active]="false" [removable]="false">
+        <span [class]="segment + ' text-muted-foreground'">Match</span>
+        <button
+          type="button"
+          [class]="segmentButton + ' text-foreground'"
+          [hlmDropdownMenuTrigger]="matchMenu"
+          [disabled]="!canEdit()"
+          [attr.aria-label]="'Match ' + match() + ' filters'"
+        >
+          {{ match() === 'any' ? 'any filter' : 'all filters' }}
+        </button>
+        <ng-template #matchMenu>
+          <hlm-dropdown-menu class="w-56">
+            <button hlmDropdownMenuRadio [checked]="match() === 'all'" [keepOpen]="false" (triggered)="matchChange.emit('all')">
+              All filters (AND)
+              <hlm-dropdown-menu-radio-indicator />
+            </button>
+            <button hlmDropdownMenuRadio [checked]="match() === 'any'" [keepOpen]="false" (triggered)="matchChange.emit('any')">
+              Any filter (OR)
+              <hlm-dropdown-menu-radio-indicator />
+            </button>
+          </hlm-dropdown-menu>
+        </ng-template>
+      </app-filter-chip>
+    }
 
     @for (v of viewChips(); track v.field) {
       <app-filter-chip
@@ -173,12 +208,15 @@ interface ViewChip {
 
     @for (l of lockedChips(); track l.field) {
       <app-filter-chip [label]="l.aria" [active]="false" [removable]="false">
-        <span [class]="segment" [attr.title]="'Always applied on this page'">
-          <span class="text-muted-foreground">{{ l.label }}</span>
+        <span [class]="segment + ' text-muted-foreground'" [attr.title]="'Always applied on this page'">
+          <svg [lucideIcon]="l.icon" [size]="14"></svg>{{ l.label }}
         </span>
-        <span [class]="segment + ' text-foreground'">{{ l.opText }}</span>
+        <span [class]="segment + ' text-muted-foreground'">{{ l.opText }}</span>
         @if (l.hasValue) {
           <span [class]="segment">
+            @if (l.lead) {
+              <app-option-leading [option]="l.lead" />
+            }
             <span class="text-foreground truncate">{{ l.valueText }}</span>
           </span>
         }
@@ -193,14 +231,16 @@ interface ViewChip {
         [removable]="!c.placeholder && canEdit()"
         (removed)="removeFilter(c.field)"
       >
-        <span [class]="segment + ' text-muted-foreground'">{{ c.label }}</span>
+        <span [class]="segment + ' text-muted-foreground'">
+          <svg [lucideIcon]="c.icon" [size]="14"></svg>{{ c.label }}
+        </span>
 
         @if (c.placeholder) {
           <!-- a field the bar offers up front: "Assignee any" -->
         } @else if (c.editable && canEdit() && c.ops.length > 1) {
           <button
             type="button"
-            [class]="segmentButton + ' text-foreground'"
+            [class]="segmentButton + ' text-muted-foreground'"
             [hlmDropdownMenuTrigger]="opMenu"
             [attr.aria-label]="c.label + ' operator: ' + c.opText"
           >
@@ -223,7 +263,7 @@ interface ViewChip {
             </hlm-dropdown-menu>
           </ng-template>
         } @else {
-          <span [class]="segment + ' text-foreground'">{{ c.opText }}</span>
+          <span [class]="segment + ' text-muted-foreground'">{{ c.opText }}</span>
         }
 
         @if (c.hasValue) {
@@ -241,6 +281,9 @@ interface ViewChip {
                 [class]="segmentButton"
                 [attr.aria-label]="c.label + ' value: ' + c.valueText"
               >
+                @if (c.lead) {
+                  <app-option-leading [option]="c.lead" />
+                }
                 <span class="text-foreground truncate">{{ c.valueText }}</span>
               </button>
               <hlm-popover-content *hlmPopoverPortal class="w-72 gap-0 p-0">
@@ -258,6 +301,9 @@ interface ViewChip {
             </hlm-popover>
           } @else {
             <span [class]="segment">
+              @if (c.lead) {
+                <app-option-leading [option]="c.lead" />
+              }
               <span class="text-foreground truncate">{{ c.valueText }}</span>
             </span>
           }
@@ -265,43 +311,35 @@ interface ViewChip {
       </app-filter-chip>
     }
 
-    @if (canEdit() && fields().length) {
-      <!-- No visible "+" (the v3 bar has none): Filter · F opens this menu, anchored where the chips end. -->
-      <hlm-popover
-        class="contents"
-        align="start"
-        [sideOffset]="6"
-        [state]="addOpen() ? 'open' : 'closed'"
-        (stateChanged)="addOpen.set($event === 'open')"
-      >
-        <button
-          hlmPopoverTrigger
-          type="button"
-          class="sr-only"
-          tabindex="-1"
-          aria-label="Add filter"
-          aria-keyshortcuts="f"
-        ></button>
-        <hlm-popover-content *hlmPopoverPortal class="w-72 gap-0 p-0">
-          <app-filter-menu
-            [entity]="entity()"
-            [filters]="filters()"
-            [extended]="extended()"
-            [items]="items()"
-            [ctx]="ctx()"
-            (filtersChange)="filtersChange.emit($event)"
-            (done)="addOpen.set(false)"
-          />
-        </hlm-popover-content>
-      </hlm-popover>
+    @if (canEdit() && fields().length && addButton() !== 'none') {
+      <app-filter-add-button
+        [variant]="addButton() === 'plus' || activeCount() > 0 ? 'plus' : 'button'"
+        [entity]="entity()"
+        [filters]="filters()"
+        [extended]="extended()"
+        [items]="items()"
+        [ctx]="ctx()"
+        (filtersChange)="filtersChange.emit($event)"
+      />
     }
     @if (!activeCount() && !lockedChips().length && !viewChips().length && !canEdit()) {
-      <span class="text-faint font-mono text-[11px]">No filters</span>
+      <span class="text-faint text-[12px]">No filters</span>
     }
 
     <span class="flex-1 max-md:hidden"></span>
 
     <ng-content select="[hint]" />
+
+    @if (clearable() && canEdit() && activeCount() > 0) {
+      <button hlmBtn variant="ghost" size="sm" type="button" class="h-7 shrink-0 px-2 text-[12.5px]" (click)="clear()">
+        Clear
+      </button>
+    }
+    @if (saveable() && activeCount() > 0) {
+      <button hlmBtn variant="outline" size="sm" type="button" class="h-7 shrink-0 px-2.5 text-[12.5px]" (click)="save.emit()">
+        Save as view
+      </button>
+    }
 
     <div class="text-faint flex shrink-0 items-center gap-1 font-mono text-[11px] max-md:ml-auto">
       @if (showGroup()) {
@@ -424,15 +462,32 @@ export class FilterBar {
   /** The preset in force, by field (an id of `presets[field]`). */
   readonly presetActive = input<Readonly<Record<string, string>>>({});
 
+  /**
+   * The "add filter" trigger after the chips: `auto` is a Filter button while no filter is on and a "+"
+   * after them; `plus` is always the "+" (the page has its own Filter button); `none` hides it.
+   */
+  readonly addButton = input<'auto' | 'plus' | 'none'>('auto');
+  /** Offer "Match all / any" once two filters are on. */
+  readonly matchable = input(false);
+  readonly match = input<FilterMatch>('all');
+  /** A "Clear" button at the end of the row while filters are on. */
+  readonly clearable = input(false);
+  /** A "Save as view" button at the end of the row while filters are on. */
+  readonly saveable = input(false);
+
   readonly filtersChange = output<ViewFilter[]>();
   readonly sortChange = output<FilterBarSort | null>();
   readonly groupByChange = output<string | null>();
   readonly presetPick = output<{ field: string; id: string }>();
+  readonly matchChange = output<FilterMatch>();
+  /** Clear was pressed (the filters already went out empty). */
+  readonly cleared = output<void>();
+  readonly save = output<void>();
 
   protected readonly segment = CHIP_SEGMENT;
   protected readonly segmentButton = CHIP_SEGMENT_BUTTON;
 
-  protected readonly addOpen = signal(false);
+  private readonly addTrigger = viewChild(FilterAddButton);
   /** The field whose value popover is open. */
   protected readonly valueOpen = signal<string | null>(null);
 
@@ -488,7 +543,13 @@ export class FilterBar {
 
   /** Open the "add filter" menu (the F shortcut). */
   openAdd(): void {
-    if (this.canEdit() && this.fields().length) this.addOpen.set(true);
+    if (this.canEdit() && this.fields().length) this.addTrigger()?.open();
+  }
+
+  protected clear(): void {
+    this.filtersChange.emit([]);
+    this.matchChange.emit('all');
+    this.cleared.emit();
   }
 
   // ───────────────────────── chips ─────────────────────────

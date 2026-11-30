@@ -2,7 +2,6 @@ import {
   LucideActivity,
   LucideInbox,
   LucideBox,
-  LucideCalendar,
   LucideChartColumn,
   LucideCircleUserRound,
   LucideHouse,
@@ -10,7 +9,6 @@ import {
   LucideListTodo,
   LucidePlug,
   LucideSparkles,
-  LucideSquareKanban,
   LucideTimer,
   type LucideIcon,
 } from '@lucide/angular';
@@ -67,24 +65,8 @@ export const PRIMARY_NAV: NavItem[] = [
     icon: LucideListTodo,
     keys: 'g i',
     badge: 'issues',
-    hint: 'Every task and subtask, from GitHub, GitLab, Jira or created here',
-    keywords: 'issues list',
-  },
-  {
-    segment: 'board',
-    label: 'Board',
-    icon: LucideSquareKanban,
-    keys: 'g b',
-    hint: 'Tasks as columns by status',
-    keywords: 'kanban columns',
-  },
-  {
-    segment: 'timeline',
-    label: 'Timeline',
-    icon: LucideCalendar,
-    keys: 'g t',
-    hint: 'Projects and due dates on one time axis',
-    keywords: 'roadmap gantt schedule milestones forecast calendar dates',
+    hint: 'Every task and subtask as a list, a board or a timeline (Display), from GitHub, GitLab, Jira or created here',
+    keywords: 'issues list board kanban columns timeline roadmap gantt schedule calendar dates',
   },
   {
     segment: 'timer',
@@ -154,15 +136,15 @@ const byKey = (segments: readonly string[]): NavItem[] =>
 
 /**
  * The desktop sidebar (App · 14 Sidebar): Home, Inbox, Time and Ask on top, then Tasks under WORKSPACE.
- * Projects, Views and Shared with me are their own lists. My tasks, Board and Timeline are not rows here:
- * Board and Timeline are tabs inside Tasks, and My tasks stays one ⌘K / G M away.
+ * Projects, Views and Shared with me are their own lists. Tasks is shown as a list, a board or a timeline
+ * (its Display menu); My tasks stays one ⌘K / G M away.
  */
 export const SIDEBAR_MAIN_NAV: NavItem[] = byKey(['overview', 'inbox', 'timer', 'assistant']);
 export const SIDEBAR_WORKSPACE_NAV: NavItem[] = byKey(['tasks']);
 
-/** Other first path segments that keep a sidebar row lit (the Tasks row covers its tabs and scopes). */
+/** Other first path segments that keep a sidebar row lit (the Tasks row covers its scopes). */
 export const SIDEBAR_ALSO_ACTIVE: Readonly<Record<string, readonly string[]>> = {
-  tasks: ['issues', 'board', 'timeline', 'my-tasks'],
+  tasks: ['issues', 'my-tasks'],
 };
 
 /**
@@ -184,7 +166,6 @@ export function navForRole<T extends { segment: string }>(items: readonly T[], g
 /** Breadcrumb section labels for every first path segment. */
 export const SECTION_LABELS: Record<string, string> = {
   overview: 'Home',
-  board: 'Board',
   timer: 'Time',
   stats: 'Statistics',
   inbox: 'Inbox',
@@ -193,7 +174,6 @@ export const SECTION_LABELS: Record<string, string> = {
   tasks: 'Tasks',
   issues: 'Tasks',
   projects: 'Projects',
-  timeline: 'Timeline',
   views: 'Views',
   activity: 'Activity',
   settings: 'Settings',
