@@ -1516,7 +1516,7 @@ export interface InsightsReport {
 
 /** Saved-view discriminator. `issue` is the task list; it is not renamed to `task`. */
 export type ViewEntity = 'issue' | 'project';
-/** `timeline` (Gantt) is a layout of a saved view, offered for project views. */
+/** `timeline` (Gantt) is a layout of a saved view, offered for task and project views. */
 export type ViewLayout = 'list' | 'board' | 'timeline';
 
 export interface ViewFilter {
@@ -1590,7 +1590,15 @@ export interface ShareGrant {
 export interface SharingSettings {
   visibility: ShareVisibility;
   grants: ShareGrant[];
+  /** What people who can only view it may change for themselves (absent in older data = `locked`). */
+  viewerControls?: ViewerControls;
 }
+
+/**
+ * `locked`: view-only people see the view exactly as saved. `open`: they may add their own filters and
+ * change the display (layout, grouping, ordering, properties) for themselves; nothing is saved to the view.
+ */
+export type ViewerControls = 'locked' | 'open';
 
 /**
  * One row of a publicly shared view. A deliberately small projection: only what a list row shows,

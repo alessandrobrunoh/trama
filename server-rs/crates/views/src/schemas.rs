@@ -6,7 +6,7 @@ use serde_json::Value;
 use trama_contracts::js::len as js_len;
 use trama_contracts::views::{
     FilterValue, ShareGrant, ShareLevel, ShareVisibility, SortDirection, ViewEntity, ViewFilter,
-    ViewFilterOp, ViewLayout, ViewSort,
+    ViewFilterOp, ViewLayout, ViewSort, ViewerControls,
 };
 use trama_core::AppError;
 use trama_core::validation::{Checks, Patch};
@@ -30,6 +30,7 @@ const OPS: [ViewFilterOp; 9] = [
 
 const VISIBILITIES: [&str; 3] = ["private", "workspace", "link"];
 const LEVELS: [&str; 2] = ["view", "edit"];
+const VIEWER_CONTROLS: [&str; 2] = ["locked", "open"];
 const DIRECTIONS: [&str; 2] = ["asc", "desc"];
 
 /// One filter of a view.
@@ -72,11 +73,15 @@ pub struct GrantDto {
 
 /// Who may open a view.
 #[derive(Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct SharingDto {
     /// `private`, `workspace` or `link`.
     pub visibility: Option<String>,
     /// Replaces the whole list of invited people (workspace members only, at most 100).
     pub grants: Option<Vec<GrantDto>>,
+    /// `locked` (view-only people see the view as saved) or `open` (they may add their own
+    /// filters and change the display for themselves).
+    pub viewer_controls: Option<String>,
 }
 
 /// `POST /api/w/{slug}/views/{id}/invite`.
@@ -105,7 +110,7 @@ pub struct CreateViewDto {
     pub sort: Option<SortDto>,
     /// Grouping field.
     pub group_by: Option<String>,
-    /// `list` (default), `board` or `timeline` (project views only).
+    /// `list` (default), `board` or `timeline`.
     pub layout: Option<String>,
     /// Legacy flag: `true` = visible to the workspace. Prefer `sharing`.
     pub shared: Option<bool>,
@@ -190,6 +195,9 @@ fn check_sharing(c: &mut Checks, sharing: &SharingDto) {
     if let Some(visibility) = &sharing.visibility {
         c.one_of("sharing.visibility", visibility, &VISIBILITIES);
     }
+    if let Some(controls) = &sharing.viewer_controls {
+        c.one_of("sharing.viewerControls", controls, &VIEWER_CONTROLS);
+    }
     if let Some(grants) = &sharing.grants {
         c.max_items("sharing.grants", grants.len(), MAX_GRANTS);
         for (i, grant) in grants.iter().enumerate() {
@@ -246,6 +254,7 @@ fn to_sharing(sharing: SharingDto) -> SharingInput {
                 })
                 .collect()
         }),
+        viewer_controls: sharing.viewer_controls.as_deref().and_then(ViewerControls::parse),
     }
 }
 
@@ -485,6 +494,8 @@ mod tests {
         );
         assert!(update(&json!({"sharing": {"visibility": "workspace", "grants": [{"userId": "u2", "level": "edit"}]}})).is_ok());
         assert!(update(&json!({"sharing": {"visibility": "public"}})).is_err());
+        assert!(update(&json!({"sharing": {"viewerControls": "open"}})).is_ok());
+        assert!(update(&json!({"sharing": {"viewerControls": "anything"}})).is_err());
         assert!(
             update(&json!({"sharing": {"grants": [{"userId": "u2", "level": "owner"}]}})).is_err()
         );

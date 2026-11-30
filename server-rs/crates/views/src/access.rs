@@ -2,7 +2,7 @@
 
 use trama_auth::WorkspaceContext;
 use trama_contracts::roles::{GUEST_ROLE_ID, legacy_role_at_least};
-use trama_contracts::views::{ShareLevel, ShareVisibility, SharingSettings};
+use trama_contracts::views::{ShareLevel, ShareVisibility, SharingSettings, ViewerControls};
 
 /// The caller as far as view permissions are concerned.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,7 +68,11 @@ pub struct ViewAccessSubject<'a> {
 /// `DEFAULT_SHARING`: private, nobody invited.
 #[must_use]
 pub fn default_sharing() -> SharingSettings {
-    SharingSettings { visibility: ShareVisibility::Private, grants: Vec::new() }
+    SharingSettings {
+        visibility: ShareVisibility::Private,
+        grants: Vec::new(),
+        viewer_controls: ViewerControls::Locked,
+    }
 }
 
 /// Is the actor the owner of the view?
@@ -128,6 +132,7 @@ mod tests {
                 .iter()
                 .map(|(user, level)| ShareGrant { user_id: (*user).to_owned(), level: *level })
                 .collect(),
+            viewer_controls: ViewerControls::Locked,
         }
     }
 

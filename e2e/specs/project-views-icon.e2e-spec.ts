@@ -57,18 +57,15 @@ describe('project icon, project views and the project issue filter', () => {
       expect((await c.get(`${w}/views/${v.id}`).expect(200)).body.layout).toBe('timeline');
     });
 
-    it('refuses the timeline layout on issue views (create and patch) and the removed decision entity', async () => {
-      const res = await c.post(`${w}/views`, { name: 'issue gantt', entity: 'issue', layout: 'timeline' }).expect(400);
-      expect(JSON.stringify(res.body.message)).toMatch(/timeline/);
+    it('accepts the timeline layout on task views (create and patch) and refuses the removed decision entity', async () => {
+      const gantt = (await c.post(`${w}/views`, { name: 'issue gantt', entity: 'issue', layout: 'timeline' }).expect(201)).body;
+      expect(gantt).toMatchObject({ entity: 'issue', layout: 'timeline' });
       await c.post(`${w}/views`, { name: 'decisions', entity: 'decision' }).expect(400);
       const list = (await c.post(`${w}/views`, { name: 'Issues', entity: 'issue' }).expect(201)).body;
-      await c.patch(`${w}/views/${list.id}`, { layout: 'timeline' }).expect(400);
-      const gantt = (await c.post(`${w}/views`, { name: 'Gantt', entity: 'project', layout: 'timeline' }).expect(201)).body;
-      // switching the entity under an existing timeline layout is refused too
-      await c.patch(`${w}/views/${gantt.id}`, { entity: 'issue' }).expect(400);
-      await c.patch(`${w}/views/${gantt.id}`, { entity: 'decision', layout: 'list' }).expect(400);
-      await c.patch(`${w}/views/${gantt.id}`, { entity: 'issue', layout: 'list' }).expect(200);
-      expect((await c.get(`${w}/views/${list.id}`).expect(200)).body.layout).toBe('list');
+      await c.patch(`${w}/views/${list.id}`, { layout: 'timeline' }).expect(200);
+      const projects = (await c.post(`${w}/views`, { name: 'Gantt', entity: 'project', layout: 'timeline' }).expect(201)).body;
+      await c.patch(`${w}/views/${projects.id}`, { entity: 'issue' }).expect(200);
+      await c.patch(`${w}/views/${projects.id}`, { entity: 'decision', layout: 'list' }).expect(400);
     });
 
     it('rejects unknown entities and layouts; viewers cannot share', async () => {

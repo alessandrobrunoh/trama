@@ -446,15 +446,12 @@ export class CreateDialog {
     { value: 'issue', label: 'Tasks' },
     { value: 'project', label: 'Projects' },
   ];
-  /** Timeline views use project dates. */
-  protected readonly viewLayoutOptions = computed<Option[]>(() => {
-    const dated = this.viewEntity() === 'project';
-    return [
-      { value: 'list', label: 'List' },
-      { value: 'board', label: 'Board' },
-      ...(dated ? [{ value: 'timeline', label: 'Timeline' }] : []),
-    ];
-  });
+  /** Tasks and projects both have dates, so both can be drawn as a timeline. */
+  protected readonly viewLayoutOptions = computed<Option[]>(() => [
+    { value: 'list', label: 'List' },
+    { value: 'board', label: 'Board' },
+    { value: 'timeline', label: 'Timeline' },
+  ]);
   protected readonly effectiveViewLayout = computed(() =>
     this.viewLayoutOptions().some((o) => o.value === this.viewLayout()) ? this.viewLayout() : 'list',
   );
