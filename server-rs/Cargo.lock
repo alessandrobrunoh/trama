@@ -3346,10 +3346,13 @@ dependencies = [
 name = "trama-api"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "dotenvy",
+ "hex",
  "http-body-util",
+ "ring",
  "sea-orm",
  "sea-orm-migration",
  "serde_json",
@@ -3363,6 +3366,7 @@ dependencies = [
  "trama-auth",
  "trama-comments",
  "trama-common",
+ "trama-contracts",
  "trama-core",
  "trama-entities",
  "trama-events",

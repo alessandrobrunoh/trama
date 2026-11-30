@@ -3,10 +3,10 @@
 #   cp docker/selfhost.env.example .env      # then fill in the three required values (see the file)
 #   docker compose -f docker-compose.selfhost.yml up -d
 #
-# Services: proxy (Caddy: TLS + routing), web (static Angular app), api (NestJS), mcp (MCP server), postgres.
+# Services: proxy (Caddy: TLS + routing), web (static Angular app), api (Rust), mcp (MCP server), postgres.
 # Only the proxy publishes ports. Postgres, the API and the MCP server are reachable on the compose network only.
 #
-# This file is separate from server/docker-compose.yml, which is the author's own deployment (Traefik, fixed
+# This file is separate from server-rs/docker-compose.yml, which is the author's own deployment (Traefik, fixed
 # domain, `proxy` network). See docs/self-hosting.md for the differences, upgrades, backups and rollback.
 #
 # Required (compose refuses to start without them, and says which):
@@ -69,7 +69,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       SEED_DEMO: 'false'
-      # Pending migrations run when the API boots (TypeORM migrationsRun), so an upgrade is: new tag, up -d.
+      # Pending migrations run when the API boots (embedded SeaORM migrations), so an upgrade is: new tag, up -d.
       DATABASE_URL: "postgres://trama:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (generate one with: openssl rand -hex 24)}@postgres:5432/trama"
       TRAMA_ENCRYPTION_KEY: "${TRAMA_ENCRYPTION_KEY:?Set TRAMA_ENCRYPTION_KEY in .env (generate one with: openssl rand -base64 32) and never change it afterwards}"
       # One origin serves the app, the API and MCP, so these are all the same address.

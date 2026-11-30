@@ -14,7 +14,7 @@ Tasks stay granular. Projects group them, comments keep the context, and artifac
 
 [![License: PolyForm Shield](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-1348dc?style=flat-square)](LICENSE)
 [![Angular](https://img.shields.io/badge/Angular-22-dd0031?style=flat-square&logo=angular&logoColor=white)](https://angular.dev)
-[![NestJS](https://img.shields.io/badge/NestJS-12-e0234e?style=flat-square&logo=nestjs&logoColor=white)](https://nestjs.com)
+[![Rust API](https://img.shields.io/badge/API-Rust-000000?style=flat-square&logo=rust&logoColor=white)](server-rs/README.md)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Rust MCP](https://img.shields.io/badge/MCP-Rust-000000?style=flat-square&logo=rust&logoColor=white)](mcp/README.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-2b7fff?style=flat-square)](CONTRIBUTING.md)
@@ -22,7 +22,7 @@ Tasks stay granular. Projects group them, comments keep the context, and artifac
 [**Live instance**](https://trama.alessandrobrunoh.it) ·
 [Vision](VISION.md) ·
 [Non-goals](NON-GOALS.md) ·
-[API reference](server/API.md) ·
+[API reference](server-rs/docs/api.md) ·
 [MCP server](mcp/README.md) ·
 [Agent skills](skills/README.md) ·
 [Contributing](CONTRIBUTING.md)
@@ -100,7 +100,7 @@ flowchart LR
 
   A -- "MCP (Streamable HTTP)" --> M[trama-mcp<br/>Rust]
   M -- "REST + API key" --> S
-  U -- "REST + SSE<br/>cookie session" --> S[trama-server<br/>NestJS]
+  U -- "REST + SSE<br/>cookie session" --> S[trama-server<br/>Rust]
   S --> P[(PostgreSQL)]
   G[GitHub · GitLab · Bitbucket] -- webhooks --> S
   S -. "optional" .-> L[OpenAI-compatible<br/>LLM]
@@ -110,18 +110,17 @@ The MCP server holds **no data and no secrets**. Each client connects with its o
 
 ## Quick start
 
-**Requirements:** Node.js 22+, Docker (for PostgreSQL). The MCP server additionally needs a Rust toolchain if you run it from source.
+**Requirements:** Node.js 22+, a Rust toolchain (1.88+) and Docker (for PostgreSQL).
 
 ```bash
 git clone https://github.com/alessandrobrunoh/trama.git
 cd trama
 
 # 1. API: Postgres, migrations and a seeded demo workspace
-cd server
-cp .env.example .env
-npm install
-npm run db:up          # PostgreSQL on localhost:5435
-npm run start:dev      # http://localhost:3000/api
+docker compose -f server-rs/docker-compose.dev.yml up -d --wait   # PostgreSQL on localhost:5435
+cp server-rs/.env.example server-rs/.env
+cd server-rs && cargo run      # http://localhost:3000/api
+cd ..
 
 # 2. Web app (in another terminal, from the repo root)
 npm install
@@ -169,18 +168,18 @@ Three images, one Postgres:
 | `ghcr.io/alessandrobrunoh/trama-mcp` | the MCP server (distroless) |
 
 ```bash
-cp server/.env.production.example server/.env.production   # fill in the CHANGE_ME values
-docker compose -f server/docker-compose.yml up -d
+cp server-rs/.env.production.example server-rs/.env.production   # fill in the CHANGE_ME values
+docker compose -f server-rs/docker-compose.yml up -d
 ```
 
-All containers run as non-root with `cap_drop: ALL`, `no-new-privileges` and a read-only filesystem. In production the API refuses to boot without `DATABASE_URL` and `TRAMA_ENCRYPTION_KEY` (integration secrets are encrypted at rest with AES-256). To run it yourself without Traefik or a fixed domain, follow [docs/self-hosting.md](docs/self-hosting.md) (`docker-compose.selfhost.yml`). See [docker/README.md](docker/README.md) for the images and the author's own deployment, and [server/AI.md](server/AI.md) to enable the optional AI features.
+All containers run as non-root with `cap_drop: ALL`, `no-new-privileges` and a read-only filesystem. In production the API refuses to boot without `DATABASE_URL` and `TRAMA_ENCRYPTION_KEY` (integration secrets are encrypted at rest with AES-256). To run it yourself without Traefik or a fixed domain, follow [docs/self-hosting.md](docs/self-hosting.md) (`docker-compose.selfhost.yml`). See [docker/README.md](docker/README.md) for the images and the author's own deployment, and [server-rs/docs/ai.md](server-rs/docs/ai.md) to enable the optional AI features.
 
 ## Tech stack
 
 | Layer | Built with |
 |---|---|
 | **Web** | Angular 22 (standalone, signals), Tailwind CSS 4, Spartan UI + Angular CDK, Lucide icons, service worker |
-| **API** | NestJS 12, TypeORM, PostgreSQL, class-validator, argon2, Vitest + Supertest, oxlint |
+| **API** | Rust, Axum, SeaORM, PostgreSQL, argon2, OpenAPI (utoipa), cargo test + a black-box e2e suite |
 | **MCP** | Rust, Streamable HTTP and stdio, tool catalog generated from the API's permission model |
 | **Delivery** | Multi-stage Docker builds, Traefik, GitHub Container Registry |
 
@@ -189,11 +188,12 @@ All containers run as non-root with `cap_drop: ALL`, `no-new-privileges` and a r
 ```text
 .
 ├── src/            Angular app: core (state, services), features (product areas), shared, ui
-├── server/         NestJS API: src/, unit tests beside code, e2e in test/
+├── server-rs/      Rust API (Cargo workspace, one crate per domain), Dockerfile, compose files, docs/
+├── e2e/            Black-box API tests, run against a built API over HTTP
 ├── mcp/            MCP server in Rust (tools.json is the catalog)
 ├── cli/            `trama` command line in Rust, generated from the same catalog
 ├── skills/         SKILL.md packs that teach agents to work in Trama
-├── contracts/      Shared domain types, synced into the server by scripts/sync-contracts.mjs
+├── contracts/      Shared domain types, synced into the web app by scripts/sync-contracts.mjs
 ├── docker/         nginx config and deployment guide
 └── public/         static assets, logos, PWA manifest
 ```
@@ -206,14 +206,16 @@ npm start                 # dev server on :4300, proxies /api to :3000
 npm run build             # production build
 npm test                  # Angular tests
 
-# API (server/)
-npm run start:dev         # watch mode
-npm test                  # unit tests (Vitest)
-npm run test:e2e          # e2e; recreates the trama_core_test database
-npm run lint && npm run build
+# API (server-rs/)
+cargo run                 # dev server on :3000
+cargo test --workspace    # unit and database tests (TEST_DATABASE_URL)
+cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# Black-box e2e (e2e/): builds and starts the API on a throwaway database
+cd e2e && npm ci && npm run e2e
 ```
 
-> End-to-end tests drop and recreate their own database. Never point `TEST_DATABASE_URL` at data you want to keep.
+> Database tests and the e2e suite create and drop their own databases. Never point `TEST_DATABASE_URL` or `E2E_DATABASE_URL` at a server whose other databases you cannot lose.
 
 ## Documentation
 
@@ -222,9 +224,10 @@ npm run lint && npm run build
 | [VISION.md](VISION.md) | The thesis and the core model (authoritative, two pages) |
 | [NON-GOALS.md](NON-GOALS.md) | What Trama will not do, and the proposed scope freeze |
 | [docs/vision-detailed.md](docs/vision-detailed.md) | The original long-form vision, kept as historical background (predates the Task-first model) |
-| [server/API.md](server/API.md) | Every route, auth modes, conventions |
-| [server/ARCHITECTURE.md](server/ARCHITECTURE.md) | Request pipeline, modules, extension points |
-| [server/AI.md](server/AI.md) | Configuring the assistant and AI suggestions |
+| [server-rs/docs/api.md](server-rs/docs/api.md) | Every route, auth modes, conventions |
+| [server-rs/docs/architecture.md](server-rs/docs/architecture.md) | Request pipeline, crates, extension points |
+| [server-rs/docs/ai.md](server-rs/docs/ai.md) | Configuring the assistant and AI suggestions |
+| [server-rs/docs/upgrading-from-nabla.md](server-rs/docs/upgrading-from-nabla.md) | What still works from the Nabla name |
 | [mcp/README.md](mcp/README.md) | MCP tools, configuration, security notes |
 | [cli/README.md](cli/README.md) | The `trama` command line: install, connect, agent mode |
 | [skills/README.md](skills/README.md) | Agent skills and how to install them |

@@ -4,8 +4,8 @@ use percent_encoding::percent_decode_str;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement};
 use url::Url;
 
-/// Creates the database named in `url` when it does not exist yet, as the NestJS API does on
-/// boot. Failures are logged and ignored: the following connection reports the real problem.
+/// Creates the database named in `url` when it does not exist yet; called on boot before the
+/// migrations run. Failures are logged and ignored: the following connection reports the real problem.
 pub async fn ensure_database(url: &str) {
     let Some((admin_url, name)) = admin_url(url) else { return };
     if let Err(err) = create_if_missing(&admin_url, &name).await {

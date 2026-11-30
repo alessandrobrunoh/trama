@@ -11,7 +11,7 @@ hides the tools the key may not use.
 ## Run
 
 ```bash
-docker compose -f server/docker-compose.yml up -d mcp        # production layout (behind Traefik at /mcp); see docker/README.md
+docker compose -f server-rs/docker-compose.yml up -d mcp        # production layout (behind Traefik at /mcp); see docker/README.md
 
 docker build -f mcp/Dockerfile -t ghcr.io/alessandrobrunoh/trama-mcp .   # from the repo root
 docker run --rm -p 8080:8080 -e TRAMA_API_URL=http://host.docker.internal:3000/api ghcr.io/alessandrobrunoh/trama-mcp
@@ -142,7 +142,7 @@ with a much larger context cost); `core` is the default. Neither changes what a 
 
 `src/tools.json` is the full catalog: one entry per route with its permission and a compact parameter spec (see
 `src/catalog.rs`). It also drives the [`trama` CLI](../cli/README.md), which therefore always has every command. To add a
-tool, add an entry; `server/src/auth/api-permissions.spec.ts` fails if a tool's `permission` differs from what the API
+tool, add an entry; the `mcp_tool_catalog_declares_the_derived_permission` test in `server-rs/crates/auth/src/permissions.rs` fails if a tool's `permission` differs from what the API
 derives from its route, and `cargo test` validates the catalog. A new catalog tool is automatically in `full`, in
 `list_capabilities` and reachable with `run_tool`; it joins `core` only if you list it in `src/curated.json`.
 

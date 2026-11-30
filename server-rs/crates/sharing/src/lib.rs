@@ -11,7 +11,8 @@
 //!   time, comments and history, to another workspace the caller administers. [`plan`] holds the
 //!   pure mapping rules.
 //!
-//! The projects crate is not ported yet, so project rows are read through the entities directly.
+//! Project rows are read through the entities directly, so this crate does not depend on
+//! `trama-projects`.
 //!
 //! Other crates can call [`service::list`] (the projects a person reaches as a guest),
 //! [`service::place`], [`service::hide`], [`service::clear`] and [`service::leave`].

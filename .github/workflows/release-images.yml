@@ -36,7 +36,7 @@ jobs:
       matrix:
         image:
           - { name: trama-frontend, dockerfile: Dockerfile }
-          - { name: trama-server, dockerfile: server/Dockerfile }
+          - { name: trama-server, dockerfile: server-rs/Dockerfile }
           - { name: trama-mcp, dockerfile: mcp/Dockerfile }
         target:
           - { arch: amd64, platform: linux/amd64, runner: ubuntu-24.04 }

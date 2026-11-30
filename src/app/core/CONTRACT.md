@@ -2,7 +2,7 @@
 
 This is a short guide to the current Angular client architecture. For domain/API truth, use
 [`contracts/domain.ts`](../../../contracts/domain.ts), synced into `core/contracts/domain.ts` by
-`node scripts/sync-contracts.mjs`. The server route and authorization contract is in [`server/API.md`](../../../server/API.md);
+`node scripts/sync-contracts.mjs`. The server route and authorization contract is in [`server-rs/docs/api.md`](../../../server-rs/docs/api.md);
 the route table is in `app.routes.ts`.
 
 ## Product and state boundaries

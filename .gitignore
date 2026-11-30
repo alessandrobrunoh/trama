@@ -44,8 +44,8 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
-# Backend build output & secrets (also covered by server/.gitignore)
-/server/dist
+# Backend build output & secrets (also covered by server-rs/.gitignore)
+/server-rs/target
 .env
 .env.*
 !.env.example
@@ -57,4 +57,3 @@ Thumbs.db
 .claude/
 .agents/plans/
 mcp/target/
-server/dist-fe1/

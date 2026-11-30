@@ -13,7 +13,7 @@ publish = false
 
 [workspace.dependencies]
 aes-gcm = "0.10.3"
-# Password hashes: argon2id, the PHC strings the NestJS `argon2` package writes.
+# Password hashes: argon2id PHC strings (the same format the former NestJS API stored).
 argon2 = { version = "0.5.3", features = ["std"] }
 async-trait = "0.1"
 axum = { version = "0.8.9", features = ["macros"] }
@@ -161,9 +161,14 @@ trama-webhooks.workspace = true
 trama-workspaces.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
+hex.workspace = true
 http-body-util.workspace = true
+ring.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
 tower.workspace = true
+trama-contracts.workspace = true
 trama-core = { path = "crates/core", features = ["test-support"] }
 
 [lints]

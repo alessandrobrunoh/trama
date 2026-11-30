@@ -7,11 +7,11 @@ on:
     paths:
       - 'docker-compose.selfhost.yml'
       - 'docker/**'
-      - 'server/docker-compose*.yml'
+      - 'server-rs/docker-compose*.yml'
       - 'Dockerfile'
       - '.dockerignore'
-      - 'server/Dockerfile'
-      - 'server/Dockerfile.dockerignore'
+      - 'server-rs/Dockerfile'
+      - 'server-rs/Dockerfile.dockerignore'
       - 'mcp/Dockerfile'
       - 'mcp/Dockerfile.dockerignore'
       - 'package.json'
@@ -22,11 +22,11 @@ on:
       - '.postcssrc.json'
       - 'public/**'
       - 'src/**'
-      - 'server/package.json'
-      - 'server/package-lock.json'
-      - 'server/nest-cli.json'
-      - 'server/tsconfig*.json'
-      - 'server/src/**'
+      - 'server-rs/Cargo.toml'
+      - 'server-rs/Cargo.lock'
+      - 'server-rs/crates/**'
+      - 'server-rs/src/**'
+      - 'server-rs/fixtures/**'
       - 'mcp/Cargo.toml'
       - 'mcp/Cargo.lock'
       - 'mcp/src/**'
@@ -37,11 +37,11 @@ on:
     paths:
       - 'docker-compose.selfhost.yml'
       - 'docker/**'
-      - 'server/docker-compose*.yml'
+      - 'server-rs/docker-compose*.yml'
       - 'Dockerfile'
       - '.dockerignore'
-      - 'server/Dockerfile'
-      - 'server/Dockerfile.dockerignore'
+      - 'server-rs/Dockerfile'
+      - 'server-rs/Dockerfile.dockerignore'
       - 'mcp/Dockerfile'
       - 'mcp/Dockerfile.dockerignore'
       - 'package.json'
@@ -52,11 +52,11 @@ on:
       - '.postcssrc.json'
       - 'public/**'
       - 'src/**'
-      - 'server/package.json'
-      - 'server/package-lock.json'
-      - 'server/nest-cli.json'
-      - 'server/tsconfig*.json'
-      - 'server/src/**'
+      - 'server-rs/Cargo.toml'
+      - 'server-rs/Cargo.lock'
+      - 'server-rs/crates/**'
+      - 'server-rs/src/**'
+      - 'server-rs/fixtures/**'
       - 'mcp/Cargo.toml'
       - 'mcp/Cargo.lock'
       - 'mcp/src/**'
@@ -99,10 +99,12 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci-password
         run: |
-          docker compose -f server/docker-compose.yml config --quiet
-          docker compose -f server/docker-compose.yml config --format json | jq -e \
+          docker compose -f server-rs/docker-compose.yml config --quiet
+          docker compose -f server-rs/docker-compose.yml config --format json | jq -e \
             '.services.mcp.environment.TRAMA_API_URL == "http://trama-api:3000/api" and
              .services.mcp.environment.TRAMA_MCP_ALLOW_INTERNAL_HTTP == "true"' > /dev/null
+      - name: Development Postgres file is valid
+        run: docker compose -f server-rs/docker-compose.dev.yml config --quiet
 
   images:
     name: Build ${{ matrix.image }} image
@@ -115,7 +117,7 @@ jobs:
           - image: frontend
             dockerfile: Dockerfile
           - image: server
-            dockerfile: server/Dockerfile
+            dockerfile: server-rs/Dockerfile
           - image: mcp
             dockerfile: mcp/Dockerfile
     steps:

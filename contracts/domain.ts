@@ -1,9 +1,8 @@
 /**
  * Trama domain contract — SINGLE SOURCE OF TRUTH for entity shapes shared by
- * the NestJS API (server/) and the Angular client (src/).
+ * the API (server-rs/, mirrored by hand in the `trama-contracts` crate) and the Angular client (src/).
  *
- * Do not edit the synced copies (server/src/contracts/domain.ts,
- * src/app/core/contracts/domain.ts); edit this file and run
+ * Do not edit the synced copy (src/app/core/contracts/domain.ts); edit this file and run
  * `node scripts/sync-contracts.mjs` from the project root.
  *
  * Conventions: ids are opaque strings (prefixed, e.g. `ws_…`, `ex_…`), dates
@@ -548,8 +547,8 @@ export const GIT_PROVIDERS: GitProvider[] = ['github', 'gitlab', 'bitbucket'];
  * What differs between git hosts. `host` is the public web host used to build repository URLs
  * (`https://<host>/<fullName>`); `selfHosted` is whether a connection may point at another instance
  * (GitHub Enterprise Server, self-hosted GitLab) via its base URL. To add a host: extend `GitProvider`,
- * add its entry here, implement a client in server/src/integrations/providers.ts and a webhook parser
- * in server/src/webhooks.
+ * add its entry here, implement a client in server-rs/crates/integrations/src/providers.rs and a
+ * webhook parser in server-rs/crates/webhooks.
  */
 export const GIT_PROVIDER_META: Record<
   GitProvider,

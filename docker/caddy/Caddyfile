@@ -1,5 +1,5 @@
 # Reverse proxy of docker-compose.selfhost.yml: one public origin, three upstreams.
-#   /api/* -> api (NestJS)   /mcp* -> mcp (Rust MCP server)   everything else -> web (static Angular app)
+#   /api/* -> api (Rust)   /mcp* -> mcp (Rust MCP server)   everything else -> web (static Angular app)
 #
 # TRAMA_PUBLIC_URL is the site address:
 #   https://trama.example.com  Caddy obtains and renews a Let's Encrypt certificate (ports 80 and 443 must be reachable)

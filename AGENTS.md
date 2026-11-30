@@ -2,23 +2,23 @@
 
 ## Project Structure
 
-The Angular frontend lives in `src/`: `app/core` contains shared state and services, `app/features` contains product areas, `app/shared` and `app/ui` contain reusable components, and `public/` holds static assets. The NestJS API is in `server/src`; its unit tests sit beside implementation files and end-to-end tests are in `server/test`. Shared domain contracts are in `contracts/`, with synchronization tooling in `scripts/`. The API is being ported to Rust in `server-rs/`, a Cargo workspace with one crate per domain under `server-rs/crates/`; see `server-rs/README.md`.
+The Angular frontend lives in `src/`: `app/core` contains shared state and services, `app/features` contains product areas, `app/shared` and `app/ui` contain reusable components, and `public/` holds static assets. The API is a Rust (Axum + SeaORM) Cargo workspace in `server-rs/`, with one crate per domain under `server-rs/crates/`; unit tests sit beside the implementation, database tests in each crate's `tests/`, and API documentation and architecture notes in `server-rs/docs/` (see `server-rs/README.md`). The black-box end-to-end suite that runs against a built API is the npm package in `e2e/`. Shared domain contracts are in `contracts/` (mirrored in Rust by `server-rs/crates/contracts`), with synchronization tooling in `scripts/`. The MCP server is in `mcp/` and the `trama` CLI in `cli/`, both Rust.
 
 ## Build, Test, and Development
 
 Install frontend dependencies with `npm install`. Use `npm start` to run the Angular app at `http://localhost:4300`, and `npm run build` for a production build. `npm test` runs Angular tests.
 
-The API has its own dependencies and scripts: run `cd server && npm install`, then `npm run db:up` and `npm run start:dev` for local development. Run API unit tests with `npm test`, end-to-end tests with `npm run test:e2e`, and checks with `npm run lint` or `npm run build`. End-to-end tests recreate the `trama_core_test` database; do not point that test configuration at data you need to keep.
+Start PostgreSQL for development with `docker compose -f server-rs/docker-compose.dev.yml up -d --wait` (published on `localhost:5435`), copy `server-rs/.env.example` to `server-rs/.env`, then run the API with `cd server-rs && cargo run` (`http://localhost:3000/api`; it creates the database, runs migrations and seeds an empty one). Check it with `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings` and `cargo test --workspace -- --test-threads=4`. Database tests use `TEST_DATABASE_URL` and create and drop their own throwaway `trama_rs_test_*` databases; without it they are skipped.
 
-For the Rust API run `cd server-rs && cargo run`; check it with `cargo fmt --all --check`, `cargo clippy --all-targets --all-features` and `cargo test --workspace` (database tests use `TEST_DATABASE_URL` and create their own throwaway databases). Until the hand-over, schema changes stay in the NestJS migrations and the Rust baseline is regenerated with `server-rs/scripts/dump-baseline.sh`.
+The black-box suite runs the built API over HTTP: `cd e2e && npm ci && npm run e2e` (it creates and drops its own database, `E2E_DATABASE_URL`, default `postgres://delta:delta@localhost:5435/trama_e2e`; `npm run e2e:remote` targets an API already running at `E2E_API_URL`). Schema changes are SeaORM migrations in `server-rs/crates/migration`; the old TypeORM chain is frozen. The API image is built with `docker build -f server-rs/Dockerfile .` (see `docker/README.md`).
 
 ## Coding Style
 
-Use two spaces, UTF-8, and a final newline. TypeScript uses single quotes; Prettier is configured for a 100-character print width and Angular HTML templates. Follow nearby Angular and NestJS patterns, use descriptive kebab-case filenames, and model domain concepts with explicit types instead of `any`. Keep persisted domain state separate from UI state and validate external input.
+Use two spaces, UTF-8, and a final newline. TypeScript uses single quotes; Prettier is configured for a 100-character print width and Angular HTML templates. Rust code follows `server-rs/rustfmt.toml` and `clippy.toml` (clippy warnings are errors in CI). Follow nearby Angular and Rust patterns, use descriptive kebab-case filenames for TypeScript, and model domain concepts with explicit types instead of `any`. Keep persisted domain state separate from UI state and validate external input.
 
 ## Testing
 
-API unit tests use Vitest and the `*.spec.ts` suffix. API end-to-end tests use `*.e2e-spec.ts`. Add or update focused tests for behavior changes, and run the relevant suite plus lint/build checks before opening a pull request. No repository-wide coverage threshold is configured.
+API unit and database tests are Rust tests (`#[test]` / `#[tokio::test]`, beside the code or in a crate's `tests/`); wire-level behavior is covered by the specs in `e2e/`. Add or update focused tests for behavior changes, and run the relevant suite plus fmt/clippy checks before opening a pull request. No repository-wide coverage threshold is configured.
 
 ## Commits and Pull Requests
 
@@ -26,4 +26,4 @@ Recent history uses short imperative summaries; `CONTRIBUTING.md` says there is 
 
 ## Security and Configuration
 
-Use `server/.env.example` for local API configuration. Never commit credentials or tokens. Read `SECURITY.md` before changing authentication, authorization, integrations, webhooks, or agent execution.
+Use `server-rs/.env.example` for local API configuration. Never commit credentials or tokens. Read `SECURITY.md` before changing authentication, authorization, integrations, webhooks, or agent execution.

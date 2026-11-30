@@ -1,0 +1,25 @@
+{
+  "name": "trama-e2e",
+  "version": "0.0.1",
+  "description": "Black-box HTTP end-to-end suite for the Trama API",
+  "private": true,
+  "license": "PolyForm-Shield-1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "e2e": "node scripts/run.mjs",
+    "e2e:remote": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.0.0",
+    "pg": "^8.23.1",
+    "supertest": "^7.0.0",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.2"
+  }
+}

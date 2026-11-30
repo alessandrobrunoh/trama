@@ -1,19 +1,21 @@
 //! Schema migrations of the Trama database.
 //!
-//! The first migration is a baseline of the schema the NestJS (TypeORM) migrations produce. It
-//! adopts a database those migrations already built and creates the schema in an empty one; see
-//! [`m20261125_000001_baseline`]. SeaORM records its progress in `seaql_migrations`, next to
-//! TypeORM's `migrations` table.
+//! The first migration is a baseline of the schema the TypeORM migrations of the former NestJS
+//! API produced; that chain is frozen at `TimeEntrySource1794700000000`. The baseline creates the
+//! schema in an empty database, adopts one NestJS already migrated that far and refuses anything
+//! older; see [`m20261125_000001_baseline`]. SeaORM records its progress in `seaql_migrations`,
+//! next to TypeORM's old `migrations` table, which is no longer written to.
 //!
-//! While both APIs share the database, schema changes stay in the NestJS migrations and the
-//! baseline is regenerated with `scripts/dump-baseline.sh`. Once NestJS stops running
-//! migrations, new ones are added here.
+//! This crate owns the schema. A new change is a new migration module registered after the
+//! baseline in [`Migrator`]; `server-rs/README.md` ("Changing the schema") has the
+//! steps.
 
 use sea_orm_migration::prelude::*;
 
 pub mod m20261125_000001_baseline;
 
-/// Every migration, oldest first.
+/// Every migration, oldest first. Append new ones at the end of the list; never reorder or edit
+/// one that has shipped.
 pub struct Migrator;
 
 #[async_trait::async_trait]

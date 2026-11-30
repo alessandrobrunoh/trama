@@ -267,7 +267,11 @@ async fn postgres_routes_scope_rules_and_enforce_crud_permissions() {
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "limited writer: {error}");
+    // A person narrowed to this project keeps the grants of their role (`member` creates tasks),
+    // so the writer check passes, as `canWrite` does in NestJS; what they lack is a connection of
+    // their own, which is a 404 and not a 403.
+    assert_eq!(status, StatusCode::NOT_FOUND, "limited writer: {error}");
+    assert_eq!(error["message"], "Connection \"ic_route_test\" not found");
 
     let (status, overview) = send(&app, Method::GET, &base, &cookie, None).await;
     assert_eq!(status, StatusCode::OK);
@@ -398,6 +402,36 @@ async fn postgres_routes_scope_rules_and_enforce_crud_permissions() {
     assert_eq!(status, StatusCode::OK, "{updated}");
     assert_eq!(updated["direction"], "two_way", "{updated}");
     assert_eq!(updated["filters"]["labels"][0], "bug");
+
+    // Items the rule already placed keep following their task after its filters change.
+    let mut reopened = candidate.clone();
+    reopened.labels = vec!["docs".to_owned()];
+    let followed = trama_routing::inbound::route_issue(
+        &state,
+        "ic_route_test",
+        trama_contracts::common::GitProvider::Github,
+        &repo,
+        &reopened,
+    )
+    .await
+    .unwrap();
+    assert_eq!(followed.status, trama_routing::inbound::RoutedIssueStatus::Updated);
+    assert_eq!(followed.key, routed.key);
+    let task =
+        trama_issues::service::get(db, workspace_id, routed.key.as_deref().unwrap()).await.unwrap();
+    assert_eq!(task.status, "todo");
+    let unlabeled_pr = trama_routing::inbound::route_pull_request(
+        &state,
+        "ic_route_test",
+        trama_contracts::common::GitProvider::Github,
+        &repo,
+        &pull_request,
+        &trama_integrations::ItemMeta { labels: vec!["docs".to_owned()], milestone: None },
+    )
+    .await
+    .unwrap();
+    assert_eq!(unlabeled_pr.key, placed.key);
+
     let (status, _) = send(
         &app,
         Method::PATCH,

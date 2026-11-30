@@ -1,0 +1,29 @@
+# Development Postgres, published on localhost:5435 (user delta, password delta, database trama).
+#   docker compose -f server-rs/docker-compose.dev.yml up -d --wait
+#   docker compose -f server-rs/docker-compose.dev.yml down        # add -v to drop the data
+# Never part of the production deploy (see docker-compose.yml). Same project, container and volume names
+# as the production file, so an existing development database keeps its data.
+name: delta
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: delta-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: delta
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-delta}
+      POSTGRES_DB: trama
+    # PG 18+ stores the cluster in a versioned dir under /var/lib/postgresql.
+    ports:
+      - '127.0.0.1:5435:5432'
+    volumes:
+      - delta-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U delta -d trama']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  delta-pgdata:
