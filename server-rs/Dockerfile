@@ -5,7 +5,8 @@
 # Dependencies are compiled in their own layer (cargo-chef), so a change to the API source rebuilds only
 # the workspace crates, not the whole dependency tree.
 
-ARG RUST_IMAGE=rust:1-bookworm
+# Same version as server-rs/rust-toolchain.toml.
+ARG RUST_IMAGE=rust:1.98.1-bookworm
 
 FROM ${RUST_IMAGE} AS chef
 RUN cargo install cargo-chef --locked --version 0.1.78

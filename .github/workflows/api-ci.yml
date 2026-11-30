@@ -38,8 +38,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned to the toolchain of server-rs/rust-toolchain.toml, so a new clippy release cannot fail
+      # an unrelated change; bump both together.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: '1.98.1'
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
@@ -69,11 +72,13 @@ jobs:
           --health-retries 30
     env:
       # The test kit creates and drops its own `trama_rs_test_*` databases on this server (the role is a
-      # superuser, so it can); the database named here is never touched.
-      TEST_DATABASE_URL: postgres://trama:trama@localhost:5432/postgres
+      # superuser, so it can); the database named here is never touched, but it must not be `postgres`.
+      TEST_DATABASE_URL: postgres://trama:trama@localhost:5432/trama_core_test
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.98.1'
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server-rs
@@ -104,7 +109,9 @@ jobs:
       TRAMA_API_BIN: ${{ github.workspace }}/server-rs/target/release/trama-api
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.98.1'
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server-rs
