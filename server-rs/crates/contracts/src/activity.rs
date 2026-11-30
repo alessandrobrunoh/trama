@@ -212,6 +212,7 @@ string_enum! {
         Import = "import",
         Comment = "comment",
         ProjectUpdate = "project_update",
+        ProjectDoc = "project_doc",
         View = "view",
         Membership = "membership",
         Invite = "invite",

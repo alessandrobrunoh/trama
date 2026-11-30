@@ -130,6 +130,18 @@ Written status updates on a project. `ProjectUpdate { id: pu_…, workspaceId, p
 - `DELETE /:updateId` → `204`; the author, or anyone with `manageProjects` (otherwise `403`). Updates are deleted with their project.
 - Events: `project.update_posted` (subject `project`, `data: { updateId, excerpt, health }`). Live stream: `project_update` `created` / `updated` / `deleted` (`id` is the update id), delivered to whoever can see the project.
 
+#### Project docs — `/projects/:id/docs`
+
+What a project has settled, written down: short markdown write-ups, usually published by the agent of the thread where they were discussed (`trama docs push`). `:id` is the project id or its tag. `ProjectDocSummary { id: pd_…, workspaceId, projectId, title, excerpt, words, revision, sourceUrl?, sourceLabel?, sourceTurns?, sourceThread?: { turns?, lastSyncAt }, createdBy, updatedBy, createdAt, updatedAt }`; `ProjectDoc` adds `body`. Titles are unique in a project ignoring case (1 to `PROJECT_DOC_TITLE_MAX`, 200, one line); `body` is 1 to `PROJECT_DOC_BODY_MAX` (100000) characters; `sourceUrl` must be `http(s)` with a host; `sourceLabel` and `sourceTurns` are kept only with a `sourceUrl`. `sourceThread` is the latest sync of a task thread record with the same `threadUrl`: more `turns` than `sourceTurns` means the discussion moved on since the revision. Visibility follows the project (`404` when the caller cannot see it). Writes need the `projects:update` member permission (`projects:delete` to delete), so guests read only; tokens need `projects:read` / `projects:write` / `projects:delete`.
+
+- `GET /projects/:id/docs` → `ProjectDocSummary[]`, last updated first (at most `PROJECT_DOCS_MAX`, 500).
+- `POST { title, body, sourceUrl?, sourceLabel?, sourceTurns?, note? }` → `201 ProjectDoc` at revision 1. `409 { code: 'project_doc_title_taken', docId }` when another doc has the title; `400` past 500 docs.
+- `POST /push` (same body) → `PushProjectDocResult { doc, created, revised }`: creates the doc with that title, or publishes a new revision of the doc that has it. Source fields left out are kept; the same text again only refreshes the source.
+- `GET /:docId` → `ProjectDoc`. `GET /:docId/revisions` → `ProjectDocRevision[]` (`{ id: pdr_…, docId, revision, title, body, note?, sourceUrl?, sourceLabel?, sourceTurns?, author, createdAt }`), newest first, at most 100.
+- `PATCH /:docId { title?, body?, sourceUrl?, sourceLabel?, sourceTurns?, note? }` → `ProjectDoc`. A new title or body is a new revision (with `note`); source changes stay on the current one. A new `sourceUrl` clears the label and turns unless they are sent; `sourceUrl: null` clears all three.
+- `DELETE /:docId` → `204`, with its revisions. Docs are deleted with their project.
+- Events: `project.doc_published` (subject `project`, `data: { docId, title, revision, created, sourceUrl }`) for each new revision, `project.doc_deleted` (`data: { docId, title }`); both are webhook events of the project group. Live stream: `project_doc` `created` / `updated` / `deleted` (`id` is the doc id).
+
 ### Shared with me and "Show in" — `/shared` (account routes, browser session only)
 
 A project is **shared with** a person when their membership in its workspace is limited to some projects (a guest). It never leaves its workspace.
