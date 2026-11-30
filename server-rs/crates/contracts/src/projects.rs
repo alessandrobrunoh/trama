@@ -150,6 +150,133 @@ pub struct ProjectUpdate {
 /// `PROJECT_UPDATE_BODY_MAX`: longest project update body, in characters.
 pub const PROJECT_UPDATE_BODY_MAX: usize = 20_000;
 
+// ───────────────────────────── Project docs ─────────────────────────────
+
+/// A doc of a project without its body (`ProjectDocSummary`): what the project has settled,
+/// usually published from the Delta thread where it was discussed. `GET
+/// /api/w/:slug/projects/:id/docs` lists them, most recently updated first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDocSummary {
+    /// Doc id (`pd_…`).
+    pub id: Id,
+    /// Workspace id.
+    pub workspace_id: Id,
+    /// Project id.
+    pub project_id: Id,
+    /// Unique within the project, ignoring case.
+    pub title: String,
+    /// First paragraph of the body as plain text, at most [`PROJECT_DOC_EXCERPT_MAX`] characters.
+    pub excerpt: String,
+    /// Words in the body.
+    pub words: u32,
+    /// 1 for a new doc; +1 each time the title or the text changes.
+    pub revision: i32,
+    /// Where the doc was discussed: a Delta thread, or any http(s) link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    /// Name of the source shown in place of the URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_label: Option<String>,
+    /// Turns the source thread had when this revision was published.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_turns: Option<i32>,
+    /// The source thread now, when a task links the same thread and its agent syncs it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_thread: Option<ProjectDocThread>,
+    /// Who created the doc.
+    pub created_by: ActorRef,
+    /// Who published the current revision, or last changed the source.
+    pub updated_by: ActorRef,
+    /// When the doc was created.
+    pub created_at: IsoDate,
+    /// When the doc last changed.
+    pub updated_at: IsoDate,
+}
+
+/// The source thread of a doc as its latest `trama sync` left it (`ProjectDocThread`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDocThread {
+    /// Turns of the thread, when its agent reports them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turns: Option<i32>,
+    /// When the thread was last synced.
+    pub last_sync_at: IsoDate,
+}
+
+/// A doc with its body (`ProjectDoc`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDoc {
+    /// Everything but the body.
+    #[serde(flatten)]
+    pub summary: ProjectDocSummary,
+    /// Markdown.
+    pub body: String,
+}
+
+/// One published version of a doc (`ProjectDocRevision`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDocRevision {
+    /// Revision id (`pdr_…`).
+    pub id: Id,
+    /// Doc id.
+    pub doc_id: Id,
+    /// 1, 2, …
+    pub revision: i32,
+    /// Title at this revision.
+    pub title: String,
+    /// Markdown at this revision.
+    pub body: String,
+    /// What changed, as the author put it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Source when this revision was published.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    /// Source label when this revision was published.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_label: Option<String>,
+    /// Source thread turns when this revision was published.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_turns: Option<i32>,
+    /// Who published it.
+    pub author: ActorRef,
+    /// When it was published.
+    pub created_at: IsoDate,
+}
+
+/// `POST /projects/:id/docs/push` (`PushProjectDocResult`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PushProjectDocResult {
+    /// The doc as it is now.
+    pub doc: ProjectDoc,
+    /// The doc did not exist before.
+    pub created: bool,
+    /// A new revision was published (always true when created).
+    pub revised: bool,
+}
+
+/// `PROJECT_DOC_TITLE_MAX`.
+pub const PROJECT_DOC_TITLE_MAX: usize = 200;
+/// `PROJECT_DOC_BODY_MAX`.
+pub const PROJECT_DOC_BODY_MAX: usize = 100_000;
+/// `PROJECT_DOC_NOTE_MAX`.
+pub const PROJECT_DOC_NOTE_MAX: usize = 500;
+/// `PROJECT_DOC_SOURCE_URL_MAX`.
+pub const PROJECT_DOC_SOURCE_URL_MAX: usize = 2048;
+/// `PROJECT_DOC_SOURCE_LABEL_MAX`.
+pub const PROJECT_DOC_SOURCE_LABEL_MAX: usize = 200;
+/// `PROJECT_DOC_EXCERPT_MAX`.
+pub const PROJECT_DOC_EXCERPT_MAX: usize = 280;
+/// `PROJECT_DOCS_MAX`: most docs one project may hold.
+pub const PROJECT_DOCS_MAX: u64 = 500;
+/// `PROJECT_DOC_TITLE_TAKEN`: code of the 409 for a title another doc of the project has.
+pub const PROJECT_DOC_TITLE_TAKEN: &str = "project_doc_title_taken";
+
 // ───────────────────────────── Shared projects and transfer ─────────────────────────────
 
 /// Where one person chose to show a project that was shared with them. `workspace_id` `None`

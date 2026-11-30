@@ -172,6 +172,21 @@ describe('deriveKeyEvents', () => {
     expect(rows[1].update).toBe(u);
     expect(rows[0].text).toBe('Ana posted an update: Old news.');
   });
+
+  it('lists published docs, with the revision once it is not the first', () => {
+    const rows = deriveKeyEvents(
+      context({
+        events: [
+          event('e1', 'project.doc_published', '2026-11-25', 'p', { docId: 'pd1', title: 'Records model', revision: 1, created: true }, 'project'),
+          event('e2', 'project.doc_published', '2026-11-26', 'p', { docId: 'pd1', title: 'Records model', revision: 2, created: false }, 'project'),
+        ],
+      }),
+    );
+    expect(rows.map((r) => r.text)).toEqual([
+      'Ana published rev 2 of the doc “Records model”.',
+      'Ana published the doc “Records model”.',
+    ]);
+  });
 });
 
 describe('castOf', () => {

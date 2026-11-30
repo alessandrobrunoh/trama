@@ -25,6 +25,15 @@ Read `.trama` first (see "Repository scope"), then, for the task `<ID>`:
 
 Record a decision when you choose between real options that a later agent should respect (a library, a boundary, a data shape). Scope it with paths: a file, a directory prefix (`src/auth/`) or a glob (`src/auth/*`). Do not record routine edits.
 
+## Project docs
+
+A project keeps **docs**: short markdown write-ups of what it has settled (a brief, a model, an architecture, a checklist), each linked to the thread where it was discussed. Publish one only when the user asks you to write something up.
+
+- Write the settled outcome, not the conversation: what was decided, why, what changes, what is still open. Use `##` headings; they become the doc's outline.
+- Publish: CLI `trama docs push <PROJECT> --title "<title>" --file body=doc.md --source-url "$DELTA_THREAD_URL" --source-label "<thread title>" --source-turns <N>`; MCP `run_tool push_doc {project, title, body, sourceUrl, sourceLabel, sourceTurns}`. `<PROJECT>` is the project tag or id. The same title (ignoring case) publishes a new revision of that doc instead of a second one; send the whole text again, not a diff.
+- Send `--source-turns` with the thread's current turn count: Trama compares it with the turns later syncs report and shows the doc as "thread moved on" when the discussion continues. When asked to refresh a doc, read it first (`trama docs list <PROJECT>`, `trama doc get <PROJECT> <docId>`), then push the revised text.
+- Read the project's docs before working on something they cover, the same way as decisions.
+
 Other verbs: `trama estimate <ID>` / `suggest_estimate {issue}` suggests points from similar finished tasks; relay it and let the person decide, never write the estimate yourself unless asked. `trama ask "…"` searches decisions and records (it lists matches; it does not answer). `trama ls --mine` lists the user's open tasks.
 
 ## The current thread

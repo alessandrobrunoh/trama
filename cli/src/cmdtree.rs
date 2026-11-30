@@ -47,6 +47,7 @@ const OVERRIDES: &[(&str, &str, &str)] = &[
     ("get_task_context", "task", "context"),
     ("list_task_artifacts", "task", "artifacts"),
     ("list_webhook_deliveries", "outgoing-webhook", "deliveries"),
+    ("list_doc_revisions", "doc", "revisions"),
 ];
 
 /// One-line descriptions for groups whose first tool description reads badly as a heading.
@@ -55,6 +56,7 @@ const GROUP_ABOUT: &[(&str, &str)] = &[
     ("member", "Workspace members and their roles"),
     ("token", "API tokens (never their secrets)"),
     ("event", "Activity log of every change"),
+    ("doc", "Project docs: what a project has settled, published from the thread where it was discussed"),
 ];
 
 /// Short names people actually type.

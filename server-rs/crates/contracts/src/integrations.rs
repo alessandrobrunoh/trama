@@ -233,6 +233,8 @@ pub const WEBHOOK_EVENT_GROUPS: &[WebhookEventGroup] = &[
             "project.status_changed",
             "project.health_changed",
             "project.update_posted",
+            "project.doc_published",
+            "project.doc_deleted",
             "project.deleted",
         ],
     },

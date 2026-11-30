@@ -11,9 +11,9 @@ use utoipa::OpenApi;
 
 use crate::schemas::{CreateProjectDto, ListProjectsQuery, UpdateProjectDto};
 use crate::service::{self, present};
-use crate::updates;
+use crate::{docs, updates};
 
-/// The project routes proper; [`ApiDoc`] adds the update routes.
+/// The project routes proper; [`ApiDoc`] adds the update and doc routes.
 #[derive(OpenApi)]
 #[openapi(
     paths(list, get_one, create, update, remove),
@@ -21,13 +21,14 @@ use crate::updates;
 )]
 struct ProjectsDoc;
 
-/// OpenAPI document of this module: the projects and their updates.
+/// OpenAPI document of this module: the projects, their updates and their docs.
 pub struct ApiDoc;
 
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = ProjectsDoc::openapi();
         doc.merge(updates::router::ApiDoc::openapi());
+        doc.merge(docs::router::ApiDoc::openapi());
         doc
     }
 }
@@ -44,6 +45,7 @@ pub fn router() -> Routes {
         .patch("/w/{slug}/projects/{id}", MANAGE, update)
         .delete("/w/{slug}/projects/{id}", MANAGE, remove)
         .merge(updates::router::router())
+        .merge(docs::router::router())
 }
 
 /// The workspace's projects, newest update first; narrowed members only see the projects of

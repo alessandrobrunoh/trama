@@ -13,7 +13,7 @@ Trama reduces the work required to manage development. Tasks stay granular; comm
 5. **Be a BI or analytics suite.** No configurable dashboards, agent performance scoring, token-usage leaderboards or velocity analytics. A few factual counts on a project or Issue are fine.
 6. **Bill time.** No timesheets, rates, invoices, or time reports. A person may start, stop, and manually add their own timer entries against a project or task. Those hours stay in Trama and are not sent anywhere else.
 7. **Be a chat or messaging tool.** Comments on work are enough; no channels or DMs.
-8. **Be a general wiki or document store.** Trama has no documents; specs and notes live in the repository or the tools that already hold them.
+8. **Be a general wiki or document store.** No pages, folders, wikis or collaborative editing; specs and notes live in the repository or the tools that already hold them. A project may keep docs: short markdown write-ups of what it has settled, each with its revisions and a link to the thread where it was discussed, usually published by the agent from that thread (`trama docs push`). They belong to the project and nothing lists them on their own.
 9. **Plan sprints or releases.** No cycles, burndown or velocity, and no release pipelines or release notes. Trama reads release and deployment state from the providers as artifacts.
 10. **Build automations.** No visual rule or workflow builder.
 11. **Invent certainty.** No progress percentages or "agent is 84% done". Show facts.
