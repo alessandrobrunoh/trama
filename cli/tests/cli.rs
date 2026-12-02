@@ -1162,6 +1162,32 @@ fn account_add_saves_one_profile_per_token_and_reads_span_them() {
 }
 
 #[test]
+fn account_add_takes_tokens_as_arguments_and_reuses_the_saved_url() {
+    let mock = mock_two_workspaces();
+    let run = Run::new();
+    let o = run.run(&[
+        "account",
+        "add",
+        "--token",
+        "trm_acme",
+        "--api-url",
+        &mock.api(),
+        "--name",
+        "work",
+    ]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(out_json(&o)["added"][0]["workspace"], "acme");
+
+    // No --api-url: the saved profile's URL is used instead of failing with "no API URL".
+    let o = run.run(&["account", "add", "--token", "trm_beta", "--name", "work"]);
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert_eq!(out_json(&o)["added"][0]["workspace"], "beta");
+
+    let o = run.run(&["account", "add", "--token", "trm_beta", "--with-token"]);
+    assert_eq!(code(&o), 2, "{}", stderr(&o));
+}
+
+#[test]
 fn account_add_with_email_mints_one_key_per_workspace() {
     let mut login = route(
         "POST",

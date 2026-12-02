@@ -340,32 +340,121 @@ fn stdio_keys() -> Result<Vec<String>, String> {
     Ok(keys)
 }
 
+#[derive(Debug, PartialEq)]
 enum KeyFailure {
-    Unauthorized,
+    /// The API rejected a key: the whole message, naming that key when several were sent.
+    Unauthorized(String),
     Unavailable(String),
+}
+
+/// Which of several keys failed, by position and the prefix Trama shows in Settings → API tokens
+/// (8 characters, like `trm_4e1I…`), so the person can tell which one to replace. Empty for one key.
+fn which_key(keys: &[String], index: usize) -> String {
+    if keys.len() < 2 {
+        return String::new();
+    }
+    let prefix: String = keys[index].chars().take(8).collect();
+    format!(" (key {} of {}, {prefix}…)", index + 1, keys.len())
 }
 
 /// Resolves every key to the workspace it belongs to. The first key that fails rejects the whole set:
 /// a connection that silently dropped a workspace would return incomplete answers.
 async fn resolve_keys(server: &Server, keys: &[String]) -> Result<Vec<Account>, KeyFailure> {
     let mut accounts = Vec::new();
-    for key in keys {
+    for (index, key) in keys.iter().enumerate() {
         match server.upstream.whoami(key).await {
             Ok(who) => accounts.push(Account {
                 key: key.clone(),
                 profile: String::new(),
                 who: (*who).clone(),
             }),
-            Err(AuthError::Unauthorized) => return Err(KeyFailure::Unauthorized),
+            Err(AuthError::Unauthorized) => {
+                return Err(KeyFailure::Unauthorized(format!(
+                    "Invalid, revoked or expired API key{}",
+                    which_key(keys, index)
+                )));
+            }
             Err(AuthError::Unavailable(m)) => return Err(KeyFailure::Unavailable(m)),
         }
     }
     Ok(accounts)
 }
 
+#[cfg(test)]
+mod key_tests {
+    use std::time::Duration;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::composite::tests::Mock;
+
+    /// Keys `trm_acme…` and `trm_beta…` belong to those workspaces; every other key is revoked.
+    fn api() -> Mock {
+        Mock::spawn(|r| {
+            assert_eq!(r.path, "/auth/token");
+            let slug = ["acme", "beta"].into_iter().find(|s| r.auth.starts_with(&format!("trm_{s}")));
+            match slug {
+                Some(slug) => (
+                    200,
+                    json!({ "workspace": { "slug": slug, "name": slug }, "permissions": ["tasks:read"], "token": {} }).to_string(),
+                ),
+                None => (401, json!({ "statusCode": 401, "message": "Unauthorized" }).to_string()),
+            }
+        })
+    }
+
+    fn server(mock: &Mock) -> Server {
+        Server::new(Upstream::new(&mock.base, Duration::from_secs(5), 100_000).unwrap()).unwrap()
+    }
+
+    fn keys(keys: &[&str]) -> Vec<String> {
+        keys.iter().map(|k| k.to_string()).collect()
+    }
+
+    #[tokio::test]
+    async fn several_keys_resolve_each_to_its_own_workspace() {
+        let mock = api();
+        let accounts = resolve_keys(&server(&mock), &keys(&["trm_acme_1", "trm_beta_1"])).await.unwrap();
+        let slugs: Vec<(&str, &str)> = accounts.iter().map(|a| (a.key.as_str(), a.who.slug.as_str())).collect();
+        assert_eq!(slugs, [("trm_acme_1", "acme"), ("trm_beta_1", "beta")]);
+    }
+
+    #[tokio::test]
+    async fn one_revoked_key_rejects_the_whole_connection_and_names_that_key() {
+        let mock = api();
+        let failure = resolve_keys(&server(&mock), &keys(&["trm_acme_1", "trm_gone_123456"])).await.err().unwrap();
+        assert_eq!(
+            failure,
+            KeyFailure::Unauthorized("Invalid, revoked or expired API key (key 2 of 2, trm_gone…)".into())
+        );
+        let KeyFailure::Unauthorized(message) = failure else { unreachable!() };
+        assert!(!message.contains("123456"), "only the public prefix of a key may be echoed");
+
+        // The order does not matter: a bad first key fails before the good one is used.
+        let failure = resolve_keys(&server(&mock), &keys(&["trm_gone_1", "trm_beta_1"])).await.err().unwrap();
+        assert!(matches!(failure, KeyFailure::Unauthorized(m) if m.contains("key 1 of 2")));
+    }
+
+    #[tokio::test]
+    async fn a_single_revoked_key_keeps_the_plain_message() {
+        let mock = api();
+        let failure = resolve_keys(&server(&mock), &keys(&["trm_gone_1"])).await.err().unwrap();
+        assert_eq!(failure, KeyFailure::Unauthorized("Invalid, revoked or expired API key".into()));
+    }
+
+    #[test]
+    fn several_keys_are_read_from_the_headers() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer trm_one, trm_two"));
+        headers.insert("x-trama-api-keys", HeaderValue::from_static("trm_three"));
+        assert_eq!(bearer_keys(&headers), ["trm_one", "trm_two", "trm_three"]);
+    }
+}
+
 fn failure_response(failure: KeyFailure) -> Response {
     match failure {
-        KeyFailure::Unauthorized => unauthorized("Invalid, revoked or expired API key"),
+        KeyFailure::Unauthorized(message) => unauthorized(&message),
         KeyFailure::Unavailable(m) => {
             tracing::warn!("upstream unavailable: {m}");
             (
@@ -383,7 +472,7 @@ async fn run_stdio(app: Arc<App>) -> Result<(), String> {
     let accounts = resolve_keys(&app.server, &keys)
         .await
         .map_err(|f| match f {
-            KeyFailure::Unauthorized => "invalid, revoked or expired API key".to_string(),
+            KeyFailure::Unauthorized(message) => message,
             KeyFailure::Unavailable(m) => format!("Trama API unavailable: {m}"),
         })?;
     let mut lines = BufReader::new(tokio::io::stdin()).lines();

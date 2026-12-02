@@ -1135,4 +1135,4 @@ async fn triage_tasks(a: &Map<String, Value>, ex: &Exec<'_>) -> Res {
 
 #[cfg(test)]
 #[path = "composite_tests.rs"]
-mod tests;
+pub(crate) mod tests;

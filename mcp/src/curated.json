@@ -193,7 +193,7 @@
       "search",
       "create_task"
     ],
-    "description": "File one task after checking for duplicates. Tasks are the unit of work. Use parentId to create a sub-task; sub-tasks keep independent statuses and can be nested. There is no team. source defaults to agent. Labels are ids from get_workspace settings.labels, never names.",
+    "description": "File one task after checking for duplicates. Tasks are the unit of work. Use parentId to create a sub-task; sub-tasks keep independent statuses and can be nested. There is no team. source defaults to agent. Labels are ids from get_workspace settings.labels, never names. If get_workspace settings has requireLabel or requireEstimate true, send at least one label and/or an estimate on the workspace scale (settings.estimateScale; ignored when none), or the task is refused.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -256,11 +256,11 @@
           "items": {
             "type": "string"
           },
-          "description": "Workspace label ids."
+          "description": "Workspace label ids. At least one is required when settings.requireLabel is true."
         },
         "estimate": {
           "type": "number",
-          "description": "Only when the size is clear and the workspace uses estimates."
+          "description": "Points on the workspace scale. Required when settings.requireEstimate is true (and the scale is not none); otherwise only when the size is clear."
         },
         "externalUrl": {
           "type": "string"

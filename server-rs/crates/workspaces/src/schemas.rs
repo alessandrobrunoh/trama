@@ -133,6 +133,14 @@ pub struct UpdateSettingsBody {
     #[serde(default)]
     #[schema(value_type = Option<EstimateScale>)]
     pub estimate_scale: Field,
+    /// Require at least one label on new tasks and refuse removing the last one.
+    #[serde(default)]
+    #[schema(value_type = Option<bool>)]
+    pub require_label: Field,
+    /// Require an estimate on new tasks and refuse clearing it (ignored on the `none` scale).
+    #[serde(default)]
+    #[schema(value_type = Option<bool>)]
+    pub require_estimate: Field,
     /// `monday`, `sunday` or `saturday`.
     #[serde(default)]
     #[schema(value_type = Option<WeekStart>)]
@@ -156,6 +164,10 @@ pub struct UpdateSettingsBody {
 pub struct SettingsPatch {
     /// New estimate scale.
     pub estimate_scale: Option<EstimateScale>,
+    /// Turn the label rule on or off.
+    pub require_label: Option<bool>,
+    /// Turn the estimate rule on or off.
+    pub require_estimate: Option<bool>,
     /// New first day of the week.
     pub week_start: Option<WeekStart>,
     /// New time zone.
@@ -177,6 +189,8 @@ impl UpdateSettingsBody {
         let scales: Vec<&str> = ESTIMATE_SCALES.iter().map(|s| s.as_str()).collect();
         let starts: Vec<&str> = WEEK_STARTS.iter().map(|s| s.as_str()).collect();
         v::one_of(&mut c, SkipMissing, "estimateScale", &self.estimate_scale, &scales);
+        v::boolean(&mut c, SkipMissing, "requireLabel", &self.require_label);
+        v::boolean(&mut c, SkipMissing, "requireEstimate", &self.require_estimate);
         v::one_of(&mut c, SkipMissing, "weekStart", &self.week_start, &starts);
         v::string(&mut c, SkipMissing, "timeZone", &self.time_zone, None, Some(64));
         v::hex_color(&mut c, SkipUnset, "iconColor", &self.icon_color);
@@ -184,6 +198,8 @@ impl UpdateSettingsBody {
         finish(c)?;
         Ok(SettingsPatch {
             estimate_scale: string_of(&self.estimate_scale).and_then(|s| EstimateScale::parse(&s)),
+            require_label: self.require_label.as_value().and_then(Value::as_bool),
+            require_estimate: self.require_estimate.as_value().and_then(Value::as_bool),
             week_start: string_of(&self.week_start).and_then(|s| WeekStart::parse(&s)),
             time_zone: string_of(&self.time_zone),
             icon_color: string_patch(&self.icon_color),
@@ -938,6 +954,12 @@ mod tests {
                     .validate()
             ),
             "400 Bad Request: estimateScale must be one of the following values: fibonacci, linear, exponential, tshirt, none; iconColor must be #rrggbb"
+        );
+        let rules = body::<UpdateSettingsBody>(json!({ "requireLabel": true })).validate().unwrap();
+        assert_eq!((rules.require_label, rules.require_estimate), (Some(true), None));
+        assert_eq!(
+            error(body::<UpdateSettingsBody>(json!({ "requireEstimate": "yes" })).validate()),
+            "400 Bad Request: requireEstimate must be a boolean value"
         );
     }
 

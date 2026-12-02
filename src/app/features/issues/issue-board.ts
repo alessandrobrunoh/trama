@@ -1347,8 +1347,7 @@ export class IssueBoard {
   protected move(issue: Issue, value: string): void {
     switch (this.effectiveGroup()) {
       case 'status':
-        if (issue.status !== value)
-          void this.store.updateIssue(issue.id, { status: value as IssueStatus });
+        this.actions.setStatus([issue.id], value);
         break;
       case 'priority':
         if (issue.priority !== value)

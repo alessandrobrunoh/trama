@@ -12,17 +12,29 @@ Use the CLI for the same flow described in `trama` (`/trama TRM-128`): a Task is
 Read `.trama` first (below). For the task `<ID>` (`TRM-128`, `TRM-128.3`):
 
 1. `trama show <ID> --json`: read the task, subtasks, decisions and record.
-2. Check `task.threadUrl`. If empty, `trama link <ID> --thread <current>` to attach this Delta thread;
-   do not leave the task unlinked when `/trama <ID>` starts work. If it already links this thread,
-   do nothing. If it links another thread, the command exits non-zero ("already linked"): ask the user,
-   then `trama sub <ID> "<title>" --link` and continue on the new subtask.
+2. Check `task.threadUrl`. If empty, use `DELTA_THREAD_URL`, or get the current ID from
+   `DELTA_CURRENT_THREAD_ID` / `delta thread tree`. When organization sharing is authorized and a URL
+   is needed, run `delta thread share --visibility organization <THREAD_ID>` and link using the URL it
+   returns. Sharing exposes the thread and its files; never share without authorization and always
+   use organization visibility when sharing. If sharing fails because the repository belongs to a
+   different organization, stop and ask the user to resolve it. Do not guess the URL or base. Do not
+   leave the task unlinked when `/trama <ID>` starts work. If it already links this thread, do nothing.
+   If it links another thread, the command exits non-zero ("already linked"): ask the user, then
+   `trama sub <ID> "<title>" --link` and continue on the new subtask.
+   If the current Delta thread cannot be identified and linked, stop: do not change status, start a
+   timer, or implement the task until the link succeeds.
 3. `trama status <ID> in-progress`: the only status you ever set. Never set `in_review` or `done`.
 4. After each turn that edits files: `trama sync <ID> --summary "…" --files-from-git`.
 5. When you open a PR: `trama sync <ID> --pr <url>`.
 6. Before touching a file: `trama decisions --path <file>`.
 7. `trama sync` also sends your active minutes (`--minutes N`) as a suggested time entry for a person to accept.
 
-The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub --link` and `sync --all` read it when `--thread` is not given). If it is unset, ask the user once for the thread link. A bare `th_…` id needs `TRAMA_THREAD_URL_BASE`; otherwise pass the full http(s) URL.
+Use `DELTA_THREAD_URL` when set; otherwise get the current ID from `DELTA_CURRENT_THREAD_ID` or
+`delta thread tree`. If a URL is needed and organization sharing is authorized, use
+`delta thread share --visibility organization <THREAD_ID>` and pass its returned URL. A bare ID needs
+`TRAMA_THREAD_URL_BASE` so the CLI can form its URL. If neither a full URL nor a configured base is
+available, ask once and do not start the task until it is configured and linked. (`link`, `sub --link`
+and `sync --all` use the current thread.)
 
 ## Short verbs
 
@@ -43,7 +55,11 @@ The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub 
 | `trama time stop`, `trama time status` | Stop or show the running timer. |
 | `trama time suggestions` | List suggested entries from `sync`; `trama time suggestions accept <entry-id>` accepts one (the owner only). |
 
-Start or log time only when the user asks. Suggested entries count nothing until a person accepts them.
+After setting the task `in_progress`, check timer status and start a timer for it if none is running.
+If this task already has the timer, leave it running; ask before switching from another task, since
+starting a new timer can stop the current one. If the timer route rejects the credential, tell the
+user that a user-authenticated token is required. Suggested entries count nothing until a person
+accepts them.
 
 ## Connect and discover
 
@@ -115,7 +131,7 @@ Find matching tasks within the saved project scope and read their context (`tram
 
 ## Write carefully
 
-Record progress with `trama sync`, not with comments: the summary, files, decisions and PR belong to the record. Use comments (`trama comment create`) only for a question or note a person must see, such as an open decision or a blocker. Include clear task context, valid catalog values, and only justified optional fields in task create/update. Attach other artifacts (builds, test reports) to the relevant task with `trama artifact create`. Do not set `in_review` or `done`: the person moves the task after reviewing the PR you attached with `sync --pr`.
+Record progress with `trama sync`, not with comments: the summary, files, decisions and PR belong to the record. Use comments (`trama comment create`) only for a question or note a person must see, such as an open decision or a blocker. Include clear task context, valid catalog values, and only justified optional fields in task create/update. Attach other artifacts (builds, test reports) to the relevant task with `trama artifact create`. Do not set `in_review` or `done`: the person moves the task after reviewing the PR you attached with `sync --pr`. A confirmed land/merge event means the change has been merged, but merge state does not advance the task status automatically; report the actual workspace status label (for example, `backlog` or `draft`) if it has not moved.
 
 When the user asks to write up what a thread settled, publish it as a project doc: `trama docs push <PROJECT> --title "<title>" --file body=doc.md --source-url "$DELTA_THREAD_URL" --source-label "<thread title>" --source-turns <N>`. The same title publishes a new revision; `trama docs list <PROJECT>` lists them (see the `trama` skill, "Project docs").
 
@@ -124,7 +140,7 @@ Preview writes with `--dry-run` when the command supports it. Confirm the result
 ## Subtasks, estimates and time
 
 - A subtask is a task created with `trama sub <ID> "<title>"` or `--parent-id <key>`; subtasks nest to any depth and keep their own status. `trama task subtasks <key>` prints the whole tree (indented text in a terminal or with `-o table`, nested JSON when piped; `--depth 1` for direct children), and `trama task list --parent <key>` filters a normal list. The API has no parent filter, so both read the newest 500 tasks and warn when that limit is reached (narrow with `--project-id`).
-- `--estimate <points>` sets the estimate (use the scale from `trama workspace get`). Link a thread with `trama link`, not `--thread-url`: it refuses to replace a different thread.
+- `--estimate <points>` sets the estimate (use the scale from `trama workspace get`). When `trama workspace get` shows `settings.requireLabel` or `settings.requireEstimate` true, every new task (including `trama sub`, which takes `--label <id>` and `--estimate <points>`) needs at least one label and/or an estimate, and an update cannot remove the last label or clear the estimate; ask the person when a required value is unclear. Link a thread with `trama link`, not `--thread-url`: it refuses to replace a different thread.
 - `trama timer` is the signed-in person's own timer: `start [KEY]` (stops a running one), `status`, `stop`, `list [KEY]`, `add [KEY] --started-at … --ended-at …` (ISO-8601 with a zone) and `delete <entry id>`. Start it only when the user asks to track time. Custom tokens are refused.
 
 ## Errors and limits

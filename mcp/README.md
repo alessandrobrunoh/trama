@@ -44,13 +44,69 @@ The HTTP listener does not provide TLS. For any network-accessible deployment, t
 
 ### Several workspaces
 
-Each key is still bound to one workspace. To cover more than one, connect several keys:
+Each key is still bound to one workspace. To cover more than one, connect one key per workspace on the same
+connection:
 
-- HTTP: `Authorization: Bearer trm_one,trm_two` (or the extras in `X-Trama-Api-Keys` when the client allows only one Authorization header).
+- HTTP: `Authorization: Bearer trm_one,trm_two` (commas or spaces; repeated `Authorization` headers work too).
+  The extras can instead go in `X-Trama-Api-Keys: trm_two,trm_three`; both headers are read and combined.
 - `--stdio`: `TRAMA_API_KEYS=trm_one,trm_two` alongside `TRAMA_API_KEY`.
 - `trama mcp`: every saved profile, narrowed with the same `--account`, `--workspace`, `--profile` or `--all-workspaces` flags as the CLI.
 
-With more than one key every tool gains an optional `workspace` argument and a `list_accounts` tool lists the connected workspaces. Omit `workspace` on a read and the call runs in every connected workspace, each result stamped with the workspace it came from. A write needs exactly one: without `workspace` it is refused, so it can never land in every workspace at once. A single key is unchanged: no `workspace` argument, no `list_accounts`.
+#### Clients with a "Bearer token" field
+
+Many clients (Delta among them) have a dedicated Bearer token field that refuses commas and spaces. Put the
+first key there and the others in an additional header:
+
+| Field | Value |
+|---|---|
+| Server URL | `https://<host>/mcp` |
+| Authentication | Bearer token: `trm_one` (no `Bearer ` prefix) |
+| Additional header | `X-Trama-Api-Keys`: `trm_two` (several: `trm_two,trm_three`) |
+
+With Claude Code the same thing is two headers:
+
+```bash
+claude mcp add --transport http trama https://trama.alessandrobrunoh.it/mcp \
+  --header "Authorization: Bearer trm_one" \
+  --header "X-Trama-Api-Keys: trm_two"
+```
+
+Clients read the tool list when a session starts, so after adding a key open a new session (or reload the
+server); a running one keeps the old single-workspace tools. To check a connection outside any client:
+
+```bash
+curl -s https://<host>/mcp -H "Authorization: Bearer $KEY_ONE" -H "X-Trama-Api-Keys: $KEY_TWO" \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_accounts","arguments":{}}}'
+```
+
+#### How tools behave
+
+With more than one key every tool gains an optional `workspace` argument and a `list_accounts` tool lists the
+connected workspaces. `workspace` takes the workspace slug (or, with `trama mcp`, the profile name).
+
+- **Reads**: omit `workspace` and the call runs in every connected workspace, each result stamped with the
+  workspace it came from. A workspace that fails is reported under `errors` with its slug, next to the results of
+  the others; only a failure everywhere makes the call an error.
+- **Writes** need exactly one workspace: `{"idOrKey":"TRMA-38","status":"in_progress","workspace":"acme"}`.
+  Without `workspace`, with several, or with one that no connected key belongs to, the write is refused before
+  anything reaches the API, so it can never land in the wrong workspace or in all of them at once.
+- **A single key** is unchanged: no `workspace` argument, no `list_accounts`.
+
+Every key is checked when a request arrives. If one is invalid, revoked or expired the whole connection is
+refused (HTTP 401) rather than silently dropping that workspace; with several keys the error names the bad one by
+position and its public prefix (`key 2 of 2, trm_4e1I…`), the same prefix Trama shows in Settings → API tokens.
+
+#### Security notes
+
+- Keys travel only in headers or environment variables, never in tool arguments, so the model never sees them.
+  `X-Trama-Api-Keys` is validated and handled exactly like `Authorization`: never logged, cached only by its
+  sha256, sent only to `TRAMA_API_URL`.
+- Reverse proxies usually redact `Authorization` in access logs but not custom headers. Do not log request headers
+  on the `/mcp` route (the bundled Caddyfile has no access log).
+- A client may store additional headers less carefully than its Bearer token field. Give extra keys only the
+  permissions the agent needs and a short expiry, and revoke them in Settings → API tokens if in doubt (a revoked
+  key stops working within 30 s, the introspection cache).
 
 ## Tool profiles
 
