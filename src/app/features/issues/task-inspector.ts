@@ -1,6 +1,6 @@
 // The property column of the task page (v3 "06 Task detail" / "07 Subtask detail"): the /trama command, the
 // properties as hairline rows (label in mono 10 faint, value beside it), the estimate and the time against it,
-// the thread, the one-thread-per-task rule. Nothing the frames do not show.
+// the thread, the one-thread-per-task rule. Nothing the frames do not show, except the Release row (TRMA-108).
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -27,6 +27,7 @@ import { LabelPicker } from '../../shared/label-picker';
 import { Picker } from '../../shared/picker';
 import { projectOptions } from '../../shared/picker-options';
 import { sourceRef } from '../../shared/v3';
+import { MilestoneActions } from '../milestones/milestone-actions';
 import { REF_MIN, trackedByIssue } from '../stats/flow-stats';
 import { IssueActions } from './issue-actions';
 import { SOURCE_LABEL, issueEstimateOptions } from './issue-model';
@@ -130,6 +131,42 @@ export class TaskProp {
                 <span class="text-faint">No project</span>
               }
             </app-picker>
+          </app-task-prop>
+
+          <!-- Release (a milestone on the wire): one per project, so picking another replaces it. -->
+          <app-task-prop label="RELEASE">
+            @if (!project()) {
+              <span class="text-faint text-[12.5px] leading-4">Set a project first</span>
+            } @else if (!releaseOptions().length) {
+              <a
+                class="text-faint hover:text-foreground text-[12.5px] leading-4 outline-none focus-visible:underline"
+                [routerLink]="['/', slug(), 'projects', project()!.id]"
+                >No releases in {{ project()!.name }}</a
+              >
+            } @else {
+              <app-picker
+                variant="bare"
+                label="Release"
+                placeholder="No release"
+                [clearable]="true"
+                clearLabel="Remove from release"
+                [searchable]="releaseOptions().length > 6"
+                [disabled]="!canEdit()"
+                [options]="releaseOptions()"
+                [value]="release() ? [release()!.id] : []"
+                triggerClass="h-7 gap-1.5 text-[12.5px]"
+                (valueChange)="setRelease($event[0] ?? null)"
+              >
+                @if (release(); as r) {
+                  <span class="text-foreground truncate">{{ r.name }}</span>
+                  @if (r.targetDate) {
+                    <span class="text-faint shrink-0 font-mono text-[10.5px]">{{ shortDay(r.targetDate) }}</span>
+                  }
+                } @else {
+                  <span class="text-faint">No release</span>
+                }
+              </app-picker>
+            }
           </app-task-prop>
         }
 
@@ -341,6 +378,7 @@ export class TaskProp {
 export class TaskInspector {
   protected readonly store = inject(TramaStore);
   protected readonly actions = inject(IssueActions);
+  private readonly milestones = inject(MilestoneActions);
   protected readonly time = inject(TimeEntriesStore);
   private readonly children = inject(TaskChildren);
   private readonly clipboard = inject(Clipboard);
@@ -365,6 +403,16 @@ export class TaskInspector {
     return id ? this.store.issueById().get(id) : undefined;
   });
   protected readonly project = computed(() => this.store.getProject(this.issue()?.projectId));
+  protected readonly releaseOptions = computed(() => {
+    const id = this.project()?.id;
+    return id ? this.milestones.options(id) : [];
+  });
+  /** The release of the task's project it is in. */
+  protected readonly release = computed(() => {
+    const i = this.issue();
+    const p = this.project();
+    return i && p ? this.milestones.milestoneOf(i, p.id) : undefined;
+  });
   protected readonly source = computed(() => {
     const i = this.issue();
     return i ? sourceRef(i) : { kind: 'trama' as const, label: 'Trama', url: undefined };
@@ -486,6 +534,16 @@ export class TaskInspector {
   protected toggleTimer(id: string, projectId: string | undefined): void {
     if (this.runningHere()) void this.time.stop();
     else void this.time.start({ issueId: id, projectId: projectId ?? null });
+  }
+
+  protected setRelease(milestoneId: string | null): void {
+    const i = this.issue();
+    const p = this.project();
+    if (i && p) this.milestones.assign(i, p.id, milestoneId);
+  }
+
+  protected shortDay(iso: string): string {
+    return format(parseISO(iso), 'MMM d');
   }
 
   protected setEstimate(id: string, value: string | undefined): void {

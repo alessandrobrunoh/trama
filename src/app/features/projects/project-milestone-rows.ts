@@ -1,4 +1,4 @@
-// The milestones of the Progress tab (v3 "33 · Project · Progress"): one line each with the milestone's own
+// The releases (milestones on the wire) of the Progress tab (v3 "33 · Project · Progress"): one line each with its own
 // burn-up as a sparkline, what is done of its scope, when it is projected to land, and its badge.
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -42,7 +42,7 @@ const DOT: Record<BurnTone, string> = {
   host: { class: 'flex flex-col' },
   template: `
     <header class="flex items-center justify-between pb-2.5">
-      <h2 class="font-title text-foreground text-lg leading-[22px]">Milestones</h2>
+      <h2 class="font-title text-foreground text-lg leading-[22px]">Releases</h2>
       @if (rows().length) {
         <span class="text-faint font-mono text-[11px]">{{ caption() }}</span>
       }
@@ -81,7 +81,7 @@ const DOT: Record<BurnTone, string> = {
     }
     @if (!rows().length) {
       <p class="text-faint border-border border-t py-3 font-mono text-[11px]">
-        No milestones yet.
+        No releases yet.
       </p>
     }
   `,

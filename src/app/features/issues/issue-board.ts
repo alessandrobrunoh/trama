@@ -124,7 +124,7 @@ const FILTER_LABEL: Record<string, string> = {
   assigneeId: 'Assignee',
   labels: 'Label',
   projectId: 'Project',
-  milestoneIds: 'Milestone',
+  milestoneIds: 'Release',
 };
 
 /** `ListStateStore.remember` under a key that can change with an input (one board per context). */
@@ -905,7 +905,7 @@ export class IssueBoard {
 
   protected readonly timeline = viewChild(TimelineChart);
   protected readonly zooms = ZOOMS;
-  protected readonly bandLabel = computed(() => (this.d().timelineGroup === 'project' ? 'Project' : 'Milestone'));
+  protected readonly bandLabel = computed(() => (this.d().timelineGroup === 'project' ? 'Project' : 'Release'));
   /** The bar colours, named after the workspace's own statuses. */
   protected readonly legend = computed(() => {
     const statuses = this.store.settings().statuses.issue;
