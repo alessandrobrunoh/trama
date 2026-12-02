@@ -32,6 +32,7 @@ import { ISSUE_STATUSES, ISSUE_STATUS_META } from '../../core/meta';
 import { TramaStore } from '../../core/stores/trama.store';
 import { UiStore } from '../../core/stores/ui.store';
 import { ALL_NAV, navForRole } from '../../layout/nav';
+import { IssueActions } from '../issues/issue-actions';
 import { MilestoneActions } from '../milestones/milestone-actions';
 import { Kbd } from '../../shared/kbd';
 import { StatusIcon, type AnyStatus, type StatusEntity } from '../../shared/status';
@@ -274,6 +275,7 @@ export class CommandPanel {
   private readonly router = inject(Router);
   private readonly searchSvc = inject(SearchService);
   private readonly milestoneActions = inject(MilestoneActions);
+  private readonly issueActions = inject(IssueActions);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly command = viewChild(BrnCommand);
 
@@ -339,8 +341,9 @@ export class CommandPanel {
       status: s as AnyStatus,
       entity: 'issue' as StatusEntity,
       run: () => {
-        if (s !== issue.status) void this.store.updateIssue(issue.id, { status: s });
+        // Close first: closing the palette also clears the confirmation setStatus may open.
         this.ui.closeModal();
+        this.issueActions.setStatus([issue.id], s);
       },
     }));
   });
