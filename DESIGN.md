@@ -21,7 +21,8 @@ These come from the UI Kit's "Rules" block and hold everywhere:
    the current focus and Trama itself. Blue marks anything that comes from a Delta thread.
 3. **1 task ⇔ 0..1 thread.** Work starts in Delta with `/trama KEY`; a task never shows more than one thread.
 4. **Status is always set by people.** Linking a thread or opening a PR never changes a status on its own; the
-   app suggests ("Move to In review") and a person confirms.
+   app suggests ("Move to In review") and a person confirms. The one exception: an agent sets Waiting input
+   while it waits for a person's answer, and In progress again when it resumes.
 5. **No chat, no live agents.** Threads are read-only records synced by the agent (`trama sync`).
 
 Surfaces are flat: no gradients, no shadows except on overlays (dialogs, menus, palette). Separation comes
@@ -84,6 +85,7 @@ Red is **not** the accent: it stays `d-red` for urgency and danger whatever acce
 | Backlog | `d-faint` `#5E6269` |
 | Todo | `d-muted` `#8C9096` |
 | In progress | `d-yellow` `#E2A93B` |
+| Waiting input | orange `#E07A45` (`--tone-orange`) |
 | In review | `d-blue` `#5274E0` |
 | Done | `d-green` `#6FAE73` |
 | Canceled | `d-line` `#3A3E45` |

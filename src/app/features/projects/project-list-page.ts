@@ -1,9 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { LucideBox, LucideDynamicIcon, LucidePlus, LucideSearch, LucideX } from '@lucide/angular';
+import {
+  LucideBox,
+  LucideDynamicIcon,
+  LucideExternalLink,
+  LucidePin,
+  LucidePinOff,
+  LucidePlus,
+  LucideSearch,
+  LucideX,
+} from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { TramaStore, UiStore } from '../../core';
+import { HlmContextMenuImports } from '@spartan-ng/helm/context-menu';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { FavoritesStore, TramaStore, UiStore } from '../../core';
 import { ListStateStore } from '../../core/stores/list-state.store';
+import { SharedProjectsStore } from '../../core/stores/shared-projects.store';
 import { TopBarActions } from '../../layout/page-chrome';
 import { ActorAvatar } from '../../shared/actor-avatar';
 import { EmptyState } from '../../shared/empty-state';
@@ -11,11 +23,11 @@ import { Kbd } from '../../shared/kbd';
 import { PageHeader } from '../../shared/page-header';
 import { FullDatePipe } from '../../shared/pipes';
 import { milestoneStats, usesPoints } from '../milestones/milestone-model';
-import { Picker } from '../../shared/picker';
+import { Picker, type PickOption } from '../../shared/picker';
 import { V3Priority } from '../../shared/v3';
 import { ProjectGlyph } from './project-glyph';
 import { tasksQuery } from './project-tasks-link';
-import { isClosed, isOverdue, projectStatusOptions } from './project-model';
+import { isClosed, isOverdue, projectStatusOptions, sharedProjectsShown } from './project-model';
 import { LabelPicker } from '../../shared/label-picker';
 import { LabelChips } from '../../shared/label-chip';
 import { SearchInput } from '../../shared/search-input';
@@ -23,7 +35,8 @@ import { SearchInput } from '../../shared/search-input';
 /**
  * `/:workspace/projects`: the projects as the Tasks list draws its tasks (v3 "04 · Tasks"): a filter bar, a band
  * per project status and one hairline row per project (priority, tag, name and summary, labels, progress, lead,
- * target date).
+ * target date). Projects other workspaces share with the person follow in a "Shared with me" band, marked with the
+ * workspace they come from; an Owner filter separates them from the workspace's own.
  */
 @Component({
   selector: 'app-project-list-page',
@@ -34,6 +47,8 @@ import { SearchInput } from '../../shared/search-input';
     LabelChips,
     RouterLink,
     HlmButtonImports,
+    HlmContextMenuImports,
+    HlmDropdownMenuImports,
     LucideDynamicIcon,
     PageHeader,
     Picker,
@@ -47,6 +62,22 @@ import { SearchInput } from '../../shared/search-input';
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
+    <!-- Right-click menu of a project row -->
+    <ng-template #projectMenu let-p>
+      @let isPinned = pins.has('project', p.id);
+      <hlm-dropdown-menu class="w-56">
+        <hlm-dropdown-menu-group>
+          <button hlmDropdownMenuItem (triggered)="open(p.id)">
+            <svg [lucideIcon]="openIcon" [size]="14"></svg> Open
+          </button>
+          <button hlmDropdownMenuItem (triggered)="pins.toggle('project', p.id)">
+            <svg [lucideIcon]="isPinned ? unpinIcon : pinIcon" [size]="14"></svg>
+            {{ isPinned ? 'Unpin from sidebar' : 'Pin to sidebar' }}
+          </button>
+        </hlm-dropdown-menu-group>
+      </hlm-dropdown-menu>
+    </ng-template>
+
     <ng-template appTopBarActions>
       @if (canManage()) {
         <button hlmBtn (click)="create()">
@@ -80,6 +111,17 @@ import { SearchInput } from '../../shared/search-input';
           [value]="labelFilter()"
           (valueChange)="labelFilter.set($event)"
         />
+        @if (sharedHere().length || ownerFilter().length) {
+          <app-picker
+            variant="chip"
+            label="Owner"
+            [multiple]="true"
+            [searchable]="false"
+            [options]="ownerOptions"
+            [value]="ownerFilter()"
+            (valueChange)="ownerFilter.set($event)"
+          />
+        }
         @if (hasFilters()) {
           <button
             hlmBtn
@@ -107,7 +149,7 @@ import { SearchInput } from '../../shared/search-input';
           </button>
         }
       </app-empty-state>
-    } @else if (rows().length === 0) {
+    } @else if (rows().length === 0 && sharedRows().length === 0) {
       <app-empty-state
         [icon]="searchIcon"
         title="No projects match"
@@ -128,6 +170,8 @@ import { SearchInput } from '../../shared/search-input';
               @let p = row.project;
               <a
                 [routerLink]="['/', slug(), 'projects', p.id]"
+                [hlmContextMenuTrigger]="projectMenu"
+                [hlmContextMenuTriggerData]="{ $implicit: p }"
                 [attr.data-row-id]="p.id"
                 role="listitem"
                 class="border-border focus-visible:ring-ring flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 outline-none focus-visible:ring-1 focus-visible:ring-inset md:min-h-[39.5px] md:flex-nowrap md:py-0"
@@ -178,6 +222,34 @@ import { SearchInput } from '../../shared/search-input';
             }
           </section>
         }
+        @if (sharedRows().length) {
+          <!-- Another workspace's statuses and labels mean nothing here: one band, no status or progress -->
+          <section aria-label="Shared with me">
+            <h2 class="bg-card border-border flex h-[30.5px] items-center gap-2.5 border-b px-4 font-normal">
+              <span class="border-muted-foreground size-2 shrink-0 border" aria-hidden="true"></span>
+              <span class="text-foreground font-mono text-[11.5px] leading-[14px]">Shared with me</span>
+              <span class="text-faint font-mono text-[11px] leading-[14px] tabular-nums">{{ sharedRows().length }}</span>
+            </h2>
+            @for (s of sharedRows(); track s.id) {
+              <a
+                [routerLink]="['/', s.workspace.slug, 'projects', s.id]"
+                [attr.data-row-id]="'shared:' + s.id"
+                role="listitem"
+                [attr.title]="s.name + ' · shared from ' + s.workspace.name"
+                class="border-border focus-visible:ring-ring flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 outline-none focus-visible:ring-1 focus-visible:ring-inset md:min-h-[39.5px] md:flex-nowrap md:py-0"
+                [class]="ui.focusedRowId() === 'shared:' + s.id ? 'bg-selected' : 'hover:bg-hover'"
+              >
+                <span class="text-faint w-[84px] shrink-0 font-mono text-[11px] leading-[14px] max-md:w-auto">shared</span>
+                <span class="text-faint w-14 shrink-0 font-mono text-[11px] leading-[14px] max-sm:hidden">{{ s.key }}</span>
+                <span class="flex min-w-0 flex-1 items-center gap-2.5">
+                  <app-project-glyph [project]="s" [size]="14" />
+                  <span class="text-foreground max-w-[16rem] min-w-0 shrink-0 truncate text-[13.5px] leading-4">{{ s.name }}</span>
+                  <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">from {{ s.workspace.name }}</span>
+                </span>
+              </a>
+            }
+          </section>
+        }
       </div>
     }
   `,
@@ -187,6 +259,7 @@ export class ProjectListPage {
   readonly workspaceSlug = input<string>();
 
   protected readonly store = inject(TramaStore);
+  private readonly shared = inject(SharedProjectsStore);
   private readonly listState = inject(ListStateStore);
   private readonly router = inject(Router);
   protected readonly ui = inject(UiStore);
@@ -195,6 +268,10 @@ export class ProjectListPage {
   protected readonly searchIcon = LucideSearch;
   protected readonly xIcon = LucideX;
   protected readonly boxIcon = LucideBox;
+  protected readonly openIcon = LucideExternalLink;
+  protected readonly pinIcon = LucidePin;
+  protected readonly unpinIcon = LucidePinOff;
+  protected readonly pins = inject(FavoritesStore);
   protected get statuses() {
     return projectStatusOptions(this.store.settings().statuses.project);
   }
@@ -203,18 +280,49 @@ export class ProjectListPage {
   protected readonly search = this.listState.remember('projects.search', '');
   protected readonly statusFilter = this.listState.remember<string[]>('projects.status', []);
   protected readonly labelFilter = this.listState.remember<string[]>('projects.labels', []);
+  /** `own`, `shared` or both; empty shows both. */
+  protected readonly ownerFilter = this.listState.remember<string[]>('projects.owner', []);
+  protected readonly ownerOptions: PickOption[] = [
+    { value: 'own', label: 'This workspace' },
+    { value: 'shared', label: 'Shared with me' },
+  ];
 
   protected readonly slug = computed(() => this.store.slug() ?? this.workspaceSlug() ?? '');
   protected readonly canManage = computed(() => this.store.allowed('manageProjects'));
-  protected readonly total = computed(() => this.store.projects().length);
+
+  /** Projects other workspaces share with the person that they chose to see here. */
+  protected readonly sharedHere = computed(() =>
+    sharedProjectsShown(this.shared.items(), this.store.workspace()?.id),
+  );
+
+  protected readonly total = computed(() => this.store.projects().length + this.sharedHere().length);
   protected readonly hasFilters = computed(
     () =>
       !!this.search().trim() ||
       this.statusFilter().length > 0 ||
-      this.labelFilter().length > 0,
+      this.labelFilter().length > 0 ||
+      this.ownerFilter().length > 0,
   );
 
+  /** Whether the Owner filter lets `owner` through. */
+  private shows(owner: 'own' | 'shared'): boolean {
+    const chosen = this.ownerFilter();
+    return !chosen.length || chosen.includes(owner);
+  }
+
+  protected readonly sharedRows = computed(() => {
+    if (!this.shows('shared')) return [];
+    // Statuses and labels come from each workspace's own catalog, so a shared project matches neither filter.
+    if (this.statusFilter().length || this.labelFilter().length) return [];
+    const q = this.search().trim().toLowerCase();
+    return this.sharedHere()
+      .filter((p) => !q || `${p.name} ${p.key} ${p.workspace.name}`.toLowerCase().includes(q))
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+
   protected readonly rows = computed(() => {
+    if (!this.shows('own')) return [];
     const q = this.search().trim().toLowerCase();
     const statuses = new Set(this.statusFilter());
     const labels = this.labelFilter();
@@ -261,7 +369,9 @@ export class ProjectListPage {
   protected readonly description = computed(() => {
     const n = this.total();
     const noun = n === 1 ? 'project' : 'projects';
-    return this.hasFilters() ? `${this.rows().length} of ${n} ${noun}` : `${n} ${noun}`;
+    if (this.hasFilters()) return `${this.rows().length + this.sharedRows().length} of ${n} ${noun}`;
+    const shared = this.sharedHere().length;
+    return shared ? `${n} ${noun} · ${shared} shared` : `${n} ${noun}`;
   });
 
   /** The progress of a row opens that project's Tasks tab instead of the row's own link. */
@@ -269,6 +379,10 @@ export class ProjectListPage {
     e.preventDefault();
     e.stopPropagation();
     void this.router.navigate(['/', this.slug(), 'projects', projectId], { queryParams: tasksQuery() });
+  }
+
+  protected open(projectId: string): void {
+    void this.router.navigate(['/', this.slug(), 'projects', projectId]);
   }
 
   protected create(): void {
@@ -279,5 +393,6 @@ export class ProjectListPage {
     this.search.set('');
     this.statusFilter.set([]);
     this.labelFilter.set([]);
+    this.ownerFilter.set([]);
   }
 }

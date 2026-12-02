@@ -21,15 +21,19 @@ When the user describes work but names no task, search first. If nothing matches
 
 Check the task's `threadUrl` and link the current Delta thread when it is empty; `/trama <ID>` must
 not leave a task without a thread link. Use `DELTA_THREAD_URL` or get the ID from
-`DELTA_CURRENT_THREAD_ID` / `delta thread tree`, then `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"`
-with `TRAMA_THREAD_URL_BASE` configured. Do not guess the base URL; if it is unavailable, ask for the
-full thread URL or configuration. With MCP, link using the full URL. If it already links to this
-thread, do nothing. One task has at most one thread: if it is linked to another, ask the user, then
-create a subtask with `trama sub <ID> "<title>" --link`. Then `trama status <ID> in-progress` (MCP
-`start_work`). Status labels vary by workspace, so use the returned value, not an assumed `backlog`
-or `draft` label. Immediately after starting, check timer status and start a timer for this task if
-none is running. Do not switch a timer from another task without asking. Respect each task's state;
-keep going on independent tasks when one is blocked.
+`DELTA_CURRENT_THREAD_ID` / `delta thread tree`. If a URL is needed and organization sharing is
+authorized, run `delta thread share --visibility organization <THREAD_ID>` and use its returned URL.
+Sharing exposes the thread and files to that organization; never share without authorization, and
+always use organization visibility when sharing. Do not guess the URL or base. With MCP, link using
+the full URL. If sharing fails because the repository belongs to another organization, stop and ask
+the user to resolve the mismatch—do not bypass the check. **Do not proceed until the task is linked
+to the current Delta thread:** no status change, timer start, or implementation before a successful
+link. One task has at most one thread: if it is linked to another, ask the user, then create a
+subtask with `trama sub <ID> "<title>" --link`.
+Then `trama status <ID> in-progress` (MCP `start_work`). Status labels vary by workspace, so use the
+returned value, not an assumed `backlog` or `draft` label. Immediately after starting, check timer
+status and start a timer for this task if none is running. Do not switch a timer from another task
+without asking. Respect each task's state; keep going on independent tasks when one is blocked.
 
 ## 4. Work and sync
 

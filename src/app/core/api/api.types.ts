@@ -82,6 +82,8 @@ export interface UpdateWorkspaceSettingsInput {
   roleGrants?: Partial<Record<Role, MemberGrant[]>>;
   defaultTeamId?: ID | null;
   estimateScale?: EstimateScale;
+  requireLabel?: boolean;
+  requireEstimate?: boolean;
   weekStart?: WeekStart;
   /** IANA zone or `auto`. */
   timeZone?: string;

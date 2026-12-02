@@ -98,6 +98,24 @@ import { SECTION_KIT } from './section-kit';
         }
       </div>
     </div>
+
+    <app-settings-card>
+      <app-card-row
+        label="Require an estimate"
+        [description]="
+          scale() === 'none'
+            ? 'Pick a scale first: the rule is off while estimates are not used.'
+            : 'New tasks need an estimate, from the app, the CLI and agents alike. Existing tasks keep working; their estimate just cannot be cleared.'
+        "
+      >
+        <app-switch
+          aria-label="Require an estimate"
+          [checked]="requireEstimate()"
+          [disabled]="!canAdmin() || savingRule() || scale() === 'none'"
+          (checkedChange)="setRequireEstimate($event)"
+        />
+      </app-card-row>
+    </app-settings-card>
   `,
 })
 export class EstimatesSection {
@@ -108,6 +126,8 @@ export class EstimatesSection {
   protected readonly savingScale = signal(false);
   protected readonly scale = computed(() => this.store.estimateScale());
   protected readonly canAdmin = computed(() => this.store.can('admin'));
+  protected readonly savingRule = signal(false);
+  protected readonly requireEstimate = computed(() => this.store.settings().requireEstimate === true);
   protected readonly scaleDefs = ESTIMATE_SCALE_ORDER.filter((s) => ESTIMATE_SCALES.includes(s)).map((id) => {
     const def = ESTIMATE_SCALE_DEFS[id];
     return {
@@ -125,6 +145,14 @@ export class EstimatesSection {
   protected optionText(o: EstimateOption): string {
     if (this.scale() === 'tshirt') return o.label;
     return `${o.label} ${o.value === 1 ? 'point' : 'points'}`;
+  }
+
+  protected async setRequireEstimate(on: boolean): Promise<void> {
+    if (!this.canAdmin() || this.savingRule() || on === this.requireEstimate()) return;
+    this.savingRule.set(true);
+    const ok = await this.store.updateSettings({ requireEstimate: on });
+    this.savingRule.set(false);
+    if (ok) this.notify.success(on ? 'New tasks need an estimate' : 'Estimates are optional again');
   }
 
   /** Saves immediately (a radio choice, not a form field). */

@@ -15,10 +15,13 @@ import { Router } from '@angular/router';
 import {
   LucideCircleDot,
   LucideDynamicIcon,
+  LucideEye,
   LucideFileCode,
   LucideFlag,
   LucideHistory,
   LucideListTree,
+  LucidePin,
+  LucidePinOff,
   LucidePlus,
   LucideSearch,
   LucideSettings,
@@ -27,16 +30,21 @@ import {
 } from '@lucide/angular';
 import { BrnCommand, BrnCommandInput } from '@spartan-ng/brain/command';
 import { HlmCommandImports } from '@spartan-ng/helm/command';
-import type { IssueStatus } from '../../core/contracts/domain';
+import type { IssueStatus, SharedProject } from '../../core/contracts/domain';
 import { ISSUE_STATUSES, ISSUE_STATUS_META } from '../../core/meta';
+import { FavoritesStore } from '../../core/stores/favorites.store';
+import { SharedProjectsStore } from '../../core/stores/shared-projects.store';
 import { TramaStore } from '../../core/stores/trama.store';
 import { UiStore } from '../../core/stores/ui.store';
 import { ALL_NAV, navForRole } from '../../layout/nav';
+import { IssueActions } from '../issues/issue-actions';
 import { MilestoneActions } from '../milestones/milestone-actions';
+import { ProjectGlyph } from '../projects/project-glyph';
 import { Kbd } from '../../shared/kbd';
 import { StatusIcon, type AnyStatus, type StatusEntity } from '../../shared/status';
 import { fuzzyScore } from './fuzzy';
 import { RECORD_HIT_TYPES, SearchService, type HitType, type SearchHit } from './search.service';
+import { matchSharedProjects } from './shared-project-hits';
 
 interface Cmd {
   id: string;
@@ -77,7 +85,15 @@ export const COMMAND_DIALOG_CLASS =
 @Component({
   selector: 'app-command-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HlmCommandImports, LucideDynamicIcon, NgTemplateOutlet, StatusIcon, Kbd, BrnCommandInput],
+  imports: [
+    HlmCommandImports,
+    LucideDynamicIcon,
+    NgTemplateOutlet,
+    StatusIcon,
+    Kbd,
+    BrnCommandInput,
+    ProjectGlyph,
+  ],
   host: { class: 'block', '(keydown)': 'onKeydown($event)' },
   template: `
     <ng-template #cmdRow let-c>
@@ -149,7 +165,7 @@ export const COMMAND_DIALOG_CLASS =
         } @else if (query().trim()) {
           <p class="text-foreground">No results for “{{ query().trim() }}”</p>
         } @else {
-          <p>Search tasks and thread records.</p>
+          <p>Search tasks, thread records and shared projects.</p>
         }
       </div>
 
@@ -234,6 +250,40 @@ export const COMMAND_DIALOG_CLASS =
             </hlm-command-group>
           }
 
+          <!-- projects other workspaces share with me, hidden ones included: search is how those come back -->
+          @if (sharedResults().length) {
+            <hlm-command-group>
+              <hlm-command-group-label>Shared with me</hlm-command-group-label>
+              @for (s of sharedResults(); track s.id) {
+                <button
+                  hlmCommandItem
+                  [value]="'\\u0001shared:' + s.id"
+                  (selected)="openShared(s)"
+                >
+                  <app-project-glyph [project]="s" [size]="14" />
+                  <span class="min-w-0 truncate">{{ s.name }}</span>
+                  <span class="text-faint shrink-0 font-mono text-[10.5px]">{{ s.workspace.slug }}{{ hiddenIds().has(s.id) ? ' · hidden' : '' }}</span>
+                  <span class="min-w-0 flex-1"></span>
+                  <span
+                    class="text-faint shrink-0 font-mono text-[10.5px] opacity-0 max-sm:hidden [[data-selected]_&]:opacity-100"
+                    aria-hidden="true"
+                    >↵</span
+                  >
+                </button>
+                @if (hiddenIds().has(s.id)) {
+                  <button
+                    hlmCommandItem
+                    [value]="'\\u0001unhide:' + s.id"
+                    (selected)="unhideShared(s)"
+                  >
+                    <svg [lucideIcon]="eyeIcon" [size]="14" class="text-muted-foreground shrink-0" aria-hidden="true"></svg>
+                    <span class="min-w-0 flex-1 truncate">Show {{ s.name }} in Shared with me</span>
+                  </button>
+                }
+              }
+            </hlm-command-group>
+          }
+
           @if (mode() === 'palette') {
             <hlm-command-group>
               <hlm-command-group-label>Actions</hlm-command-group-label>
@@ -261,7 +311,7 @@ export const COMMAND_DIALOG_CLASS =
         <span>↑↓ navigate</span>
         <span>↵ open</span>
         <span class="flex-1"></span>
-        <span>{{ loading() ? 'Searching…' : 'Searches tasks and thread records' }}</span>
+        <span>{{ loading() ? 'Searching…' : 'Searches tasks, thread records and shared projects' }}</span>
       </div>
     </hlm-command>
   `,
@@ -273,7 +323,10 @@ export class CommandPanel {
   private readonly store = inject(TramaStore);
   private readonly router = inject(Router);
   private readonly searchSvc = inject(SearchService);
+  private readonly shared = inject(SharedProjectsStore);
   private readonly milestoneActions = inject(MilestoneActions);
+  private readonly pins = inject(FavoritesStore);
+  private readonly issueActions = inject(IssueActions);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly command = viewChild(BrnCommand);
 
@@ -281,6 +334,7 @@ export class CommandPanel {
   protected readonly searchIcon = LucideSearch;
   protected readonly decisionIcon = LucideHistory;
   protected readonly recordIcon = LucideFileCode;
+  protected readonly eyeIcon = LucideEye;
 
   protected readonly query = signal('');
   protected readonly page = signal<'root' | 'status' | 'milestone'>('root');
@@ -316,6 +370,18 @@ export class CommandPanel {
     return r.hits.filter((h) => RECORD_HIT_TYPES.includes(h.type)).slice(0, 8);
   });
 
+  /**
+   * Projects shared with me that match, from the list already loaded: they belong to other workspaces, so
+   * the workspace search cannot return them. Hidden ones are included, with a row to show them again.
+   */
+  protected readonly sharedResults = computed<SharedProject[]>(() => {
+    const q = this.query().trim();
+    if (!q || this.page() !== 'root') return [];
+    return matchSharedProjects(this.shared.items(), q);
+  });
+
+  protected readonly hiddenIds = computed(() => new Set(this.shared.hidden().map((p) => p.id)));
+
   protected statusOf(id: string): AnyStatus {
     return this.store.issueById().get(id)?.status ?? 'backlog';
   }
@@ -339,8 +405,9 @@ export class CommandPanel {
       status: s as AnyStatus,
       entity: 'issue' as StatusEntity,
       run: () => {
-        if (s !== issue.status) void this.store.updateIssue(issue.id, { status: s });
+        // Close first: closing the palette also clears the confirmation setStatus may open.
         this.ui.closeModal();
+        this.issueActions.setStatus([issue.id], s);
       },
     }));
   });
@@ -411,6 +478,22 @@ export class CommandPanel {
           icon: LucideFlag,
           run: () => this.openPage('milestone'),
         });
+    }
+    // Pin the open task or project to the sidebar; pins are personal, so every role may.
+    const subject = this.pins.current();
+    if (subject && subject.type !== 'view') {
+      const pinned = this.pins.has(subject.type, subject.id);
+      const what = subject.type === 'issue' ? 'task' : 'project';
+      out.push({
+        id: 'ctx:pin',
+        label: pinned ? `Unpin ${what} from sidebar` : `Pin ${what} to sidebar`,
+        keywords: 'pin unpin favorite star sidebar',
+        icon: pinned ? LucidePinOff : LucidePin,
+        run: () => {
+          void this.pins.toggle(subject.type, subject.id);
+          this.ui.closeModal();
+        },
+      });
     }
     for (const n of navForRole(ALL_NAV, this.store.isGuest()))
       out.push({
@@ -530,5 +613,17 @@ export class CommandPanel {
     void this.router.navigate(['/', slug, ...this.searchSvc.path(h)], {
       queryParams: this.searchSvc.queryParams(h),
     });
+  }
+
+  /** A shared project opens in the workspace that owns it. */
+  protected openShared(s: SharedProject): void {
+    this.ui.closeModal();
+    void this.router.navigate(['/', s.workspace.slug, 'projects', s.id]);
+  }
+
+  /** Back under Shared with me in the sidebar. */
+  protected unhideShared(s: SharedProject): void {
+    this.ui.closeModal();
+    void this.shared.clear(s.id);
   }
 }

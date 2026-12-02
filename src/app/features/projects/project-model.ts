@@ -3,8 +3,10 @@ import {
   defaultStatusCatalog,
   resolveStatusEntry,
   statusTypeOf,
+  type ID,
   type Project,
   type ProjectStatus,
+  type SharedProject,
   type StatusEntry,
 } from '../../core/contracts/domain';
 import type { PickOption } from '../../shared/picker';
@@ -47,6 +49,21 @@ export const projectStatusView = (
   const entry = resolveStatusEntry(entries, status);
   return { label: entry?.name ?? status, color: entry?.color ?? '#8c9096' };
 };
+
+/**
+ * The shared projects a workspace's Projects list shows, following the person's choice in the sidebar: placed in
+ * that workspace, or not placed yet (Shared with me). Hidden ones and ones placed in another workspace stay out,
+ * and so do the workspace's own projects (a guest there already sees them as its projects).
+ */
+export const sharedProjectsShown = (
+  items: readonly SharedProject[],
+  workspaceId: ID | undefined,
+): SharedProject[] =>
+  items.filter(
+    (p) =>
+      p.workspace.id !== workspaceId &&
+      (!p.placement || (!!workspaceId && p.placement.workspaceId === workspaceId)),
+  );
 
 /** Past its target date and not closed. */
 export const isOverdue = (p: Pick<Project, 'status' | 'targetDate'>, now = Date.now()): boolean =>

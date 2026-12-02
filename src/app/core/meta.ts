@@ -82,9 +82,10 @@ export const ISSUE_STATUS_META: Record<IssueStatus, Meta> = {
   backlog: { label: 'Backlog', tone: 'muted', order: 0 },
   todo: { label: 'Planning', tone: 'accent', order: 1 },
   in_progress: { label: 'In Progress', tone: 'warning', order: 2 },
-  in_review: { label: 'In Review / Waiting Input', tone: 'info', order: 3 },
-  done: { label: 'Merged', tone: 'success', order: 4 },
-  canceled: { label: 'Canceled', tone: 'muted', order: 5 },
+  waiting_input: { label: 'Waiting Input', tone: 'warning', order: 3 },
+  in_review: { label: 'In Review', tone: 'info', order: 4 },
+  done: { label: 'Merged', tone: 'success', order: 5 },
+  canceled: { label: 'Canceled', tone: 'muted', order: 6 },
 };
 export const ISSUE_STATUSES = sortedKeys(ISSUE_STATUS_META);
 

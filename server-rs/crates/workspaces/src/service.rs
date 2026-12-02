@@ -263,6 +263,12 @@ pub async fn update_settings(
     if let Some(scale) = patch.estimate_scale {
         next.insert("estimateScale".into(), json!(scale));
     }
+    if let Some(on) = patch.require_label {
+        next.insert("requireLabel".into(), json!(on));
+    }
+    if let Some(on) = patch.require_estimate {
+        next.insert("requireEstimate".into(), json!(on));
+    }
     if let Some(start) = patch.week_start {
         next.insert("weekStart".into(), json!(start));
     }

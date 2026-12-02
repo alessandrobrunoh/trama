@@ -476,6 +476,7 @@ export const STATUS_TONE: Readonly<Record<string, string>> = {
   backlog: '#5e6269',
   todo: '#8c9096',
   in_progress: '#e2a93b',
+  waiting_input: '#e07a45',
   in_review: '#5274e0',
   done: '#6fae73',
   canceled: '#3a3e45',

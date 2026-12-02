@@ -2,7 +2,7 @@
 // Pure functions over tasks. Everything that is averaged is averaged over COMPLETED tasks with the median or a
 // percentile; open and stale tasks never enter a duration.
 import type { Issue } from '../../core';
-import { quantile } from './flow-stats';
+import { isRunning, quantile } from './flow-stats';
 import { DAY, bucketIndex, inRange, toMs, type Bucket, type Range } from './stats-range';
 
 /** Fewest completed tasks before the 75th and 90th percentile are shown: with fewer they are just the largest values. */
@@ -143,7 +143,7 @@ export function stateAt(i: Issue, t: number, now: number): FlowState {
   if (created > t) return 'none';
   if (t >= now) {
     if (i.status === 'done') return 'done';
-    return i.status === 'in_progress' || i.status === 'in_review' ? 'active' : 'waiting';
+    return isRunning(i) ? 'active' : 'waiting';
   }
   if (i.status === 'done') {
     const finished = toMs(i.completedAt) ?? toMs(i.updatedAt) ?? created;

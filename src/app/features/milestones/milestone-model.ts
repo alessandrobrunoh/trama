@@ -65,7 +65,7 @@ export function totalsOf(issues: readonly Issue[], points: boolean): Totals {
       t.completed += u;
       t.doneIssues++;
       t.started += u;
-    } else if (i.status === 'in_progress' || i.status === 'in_review') t.started += u;
+    } else if (['in_progress', 'waiting_input', 'in_review'].includes(i.status)) t.started += u;
   }
   return t;
 }
@@ -175,7 +175,7 @@ export function buildBurnup(inp: BurnInput): BurnModel {
     if (!isActiveIssue(i)) continue;
     const u = unitsOf(i, points);
     const done = i.status === 'done';
-    const started = done || i.status === 'in_progress' || i.status === 'in_review';
+    const started = done || ['in_progress', 'waiting_input', 'in_review'].includes(i.status);
     const doneDay = done ? dayOf(i.completedAt ?? i.updatedAt) : undefined;
     const startedDay = started ? dayOf(i.startedAt ?? (done ? (i.completedAt ?? i.updatedAt) : i.updatedAt)) : undefined;
     let added = inp.linkedDay.get(i.id) ?? dayOf(i.createdAt);

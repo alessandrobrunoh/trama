@@ -1,4 +1,4 @@
-//! `SeaORM` Entity of `oauth_codes` (see the `m20261202_000001_oauth` migration).
+//! `SeaORM` Entity of `oauth_codes` (see the `m20261202_000002_oauth` migration).
 
 use sea_orm::entity::prelude::*;
 

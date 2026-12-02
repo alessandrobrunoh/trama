@@ -26,7 +26,7 @@ import { PageChrome, type Crumb } from './page-chrome';
 
 /**
  * Main pane header (one slim row, `h-11`): [sidebar toggle + search + inbox, only while the sidebar
- * is collapsed] page title (muted parents, regular weight) · favorite star · stacked avatars of the
+ * is collapsed] page title (muted parents, regular weight) · stacked avatars of the
  * people involved · live-sync dot … text+icon actions (the page's `appTopBarActions` slot). The
  * sidebar has its own header row of the same height, so the hairline under both reads as one line.
  */

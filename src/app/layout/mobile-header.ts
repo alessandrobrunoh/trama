@@ -18,7 +18,7 @@ import { TramaStore } from '../core/stores/trama.store';
 import { UiStore } from '../core/stores/ui.store';
 import { SyncStatus } from '../core/sync/sync-status';
 import { Viewport, haptic } from '../core/viewport';
-import { FavoriteButton } from '../shared/favorite-button';
+import { PinButton } from '../shared/pin-button';
 import { SECTION_LABELS } from './nav';
 import { PageChrome } from './page-chrome';
 
@@ -39,7 +39,7 @@ const KEY_RE = /^[A-Z][A-Z0-9]*-\d+$/;
 @Component({
   selector: 'app-mobile-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, LucideDynamicIcon, FavoriteButton],
+  imports: [NgTemplateOutlet, LucideDynamicIcon, PinButton],
   host: { class: 'mobile-header md:hidden', '[class.mobile-header--collapsed]': 'collapsed()' },
   template: `
     <div class="mobile-header__bar">
@@ -59,8 +59,8 @@ const KEY_RE = /^[A-Z][A-Z0-9]*-\d+$/;
         {{ title() }}
       </h2>
       <div class="mobile-header__end">
-        @if (favoriteTarget(); as t) {
-          <app-favorite-button [type]="t.type" [subjectId]="t.id" />
+        @if (pinTarget(); as t) {
+          <app-pin-button [type]="t.type" [subjectId]="t.id" />
         }
         @if (sync.live() === 'reconnecting' || sync.lastError()) {
           <span class="mobile-header__sync" role="status" [title]="sync.lastError() ?? sync.label()">
@@ -110,7 +110,7 @@ export class MobileHeader {
 
   protected readonly backIcon = LucideChevronLeft;
   protected readonly plusIcon = LucidePlus;
-  protected readonly favoriteTarget = this.favorites.current;
+  protected readonly pinTarget = this.favorites.current;
   protected readonly collapsed = signal(false);
   /** Label of the create action the page offers ("New issue"), or null. Drives the floating button. */
   protected readonly fab = signal<string | null>(null);

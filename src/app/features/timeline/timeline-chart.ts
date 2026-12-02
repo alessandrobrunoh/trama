@@ -612,7 +612,7 @@ export class TimelineChart {
         const all = this.store.issuesByMilestone().get(m.id) ?? [];
         const states = all.map((i) => statusTypeOf(issueStatuses, i.status));
         const finished = all.length > 0 && states.every((t) => t === 'done' || t === 'canceled');
-        const active = states.some((t) => t === 'in_progress' || t === 'in_review');
+        const active = states.some((t) => t === 'in_progress' || t === 'waiting_input' || t === 'in_review');
         out.push({
           sort: [target ? target.getTime() : Number.POSITIVE_INFINITY, m.sortOrder, m.name],
           group: {
