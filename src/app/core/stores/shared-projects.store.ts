@@ -22,6 +22,9 @@ export class SharedProjectsStore {
   /** Shared projects the person has not placed or hidden: the "Shared with me" section. */
   readonly unplaced = computed(() => this.items().filter((p) => !p.placement));
 
+  /** Shared projects the person hid from Shared with me; the sidebar and the palette bring them back. */
+  readonly hidden = computed(() => this.items().filter((p) => p.placement && !p.placement.workspaceId));
+
   /** Shared projects shown in the open workspace, in the order chosen there. */
   readonly placedHere = computed(() => {
     const id = this.trama.workspace()?.id;
