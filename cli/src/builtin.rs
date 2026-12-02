@@ -28,7 +28,8 @@ pub fn definitions() -> Vec<Command> {
                  Non-interactive (agents, CI):\n  echo $TRAMA_KEY | trama login --with-token --api-url https://trama.example.com\n\n\
                  Or skip `login` entirely and export TRAMA_API_KEY (and TRAMA_API_URL).",
             )
-            .arg(flag("with-token", "Read the API token from stdin"))
+            .arg(flag("with-token", "Read the API token from stdin (asks for it when stdin is a terminal)").conflicts_with("token"))
+            .arg(Arg::new("token").long("token").value_name("KEY").conflicts_with_all(["email", "web"]).help("The API token itself (it stays in your shell history; prefer --with-token or TRAMA_API_KEY)"))
             .arg(flag("web", "Open the Trama site to create a token, then paste it"))
             .arg(flag("no-browser", "With --web: print the address instead of opening a browser"))
             .arg(Arg::new("email").long("email").value_name("EMAIL").help("Sign in with email and password and create a token for this machine"))
@@ -48,6 +49,7 @@ pub fn definitions() -> Vec<Command> {
             .long_about(
                 "An account groups one profile per workspace, so a read can cover more than the current one.\n\n\
                  Add keys you already have (one per line):\n  printf '%s\\n' \"$KEY_ACME\" \"$KEY_BETA\" | trama account add --with-token --api-url https://trama.example.com --name work\n\n\
+                 In a terminal, `--with-token` asks for the keys instead. Without --api-url it reuses the URL of your saved profiles.\n\n\
                  Or sign in once and mint a key in every workspace the account belongs to:\n  trama account add --email you@acme.com --name work --workspace acme,beta\n\n\
                  Then: trama task list --account work",
             )
@@ -55,7 +57,8 @@ pub fn definitions() -> Vec<Command> {
             .subcommand(
                 Command::new("add")
                     .about("Save one or more workspace keys under an account name")
-                    .arg(flag("with-token", "Read API tokens from stdin, one per line"))
+                    .arg(flag("with-token", "Read API tokens from stdin, one per line (asks for them when stdin is a terminal)").conflicts_with("token"))
+                    .arg(Arg::new("token").long("token").value_name("KEY").value_delimiter(',').action(ArgAction::Append).conflicts_with("email").help("API tokens themselves, repeatable (they stay in your shell history; prefer --with-token)"))
                     .arg(Arg::new("name").long("name").value_name("NAME").help("Account name that groups the new profiles (default: account)"))
                     .arg(Arg::new("email").long("email").value_name("EMAIL").help("Sign in and create a token in every workspace of this account"))
                     .arg(flag("password-stdin", "With --email: read the password from stdin (or set TRAMA_PASSWORD)"))

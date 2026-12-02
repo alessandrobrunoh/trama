@@ -10,10 +10,14 @@ use crate::catalog;
 use crate::upstream::Whoami;
 
 #[derive(Clone, Debug)]
-struct Req {
-    method: String,
-    /// Path under `/w/<slug>`, without the query.
-    path: String,
+pub(crate) struct Req {
+    pub(crate) method: String,
+    /// Path under `/w/<slug>`, without the query; the whole path for a route outside a workspace.
+    pub(crate) path: String,
+    /// The `<slug>` of `/w/<slug>`; empty outside a workspace.
+    pub(crate) workspace: String,
+    /// The bearer key the request carried.
+    pub(crate) auth: String,
     query: String,
     body: Value,
 }
@@ -25,13 +29,13 @@ impl Req {
 }
 
 /// A throwaway HTTP server standing in for the Trama API.
-struct Mock {
-    base: String,
+pub(crate) struct Mock {
+    pub(crate) base: String,
     log: Arc<Mutex<Vec<Req>>>,
 }
 
 impl Mock {
-    fn spawn(handler: impl Fn(&Req) -> (u16, String) + Send + Sync + 'static) -> Mock {
+    pub(crate) fn spawn(handler: impl Fn(&Req) -> (u16, String) + Send + Sync + 'static) -> Mock {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let log = Arc::new(Mutex::new(Vec::new()));
@@ -71,12 +75,24 @@ impl Mock {
                 let mut parts = head.lines().next().unwrap_or("").split(' ');
                 let (method, target) = (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string());
                 let (full_path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
-                let path = full_path
-                    .strip_prefix("/w/")
-                    .and_then(|r| r.split_once('/'))
-                    .map_or(String::new(), |(_, rest)| format!("/{rest}"));
+                let (workspace, path) = match full_path.strip_prefix("/w/") {
+                    Some(rest) => match rest.split_once('/') {
+                        Some((slug, rest)) => (slug.to_string(), format!("/{rest}")),
+                        None => (rest.to_string(), String::new()),
+                    },
+                    None => (String::new(), full_path.to_string()),
+                };
+                let auth = head
+                    .lines()
+                    .find_map(|l| {
+                        let (name, value) = l.split_once(':')?;
+                        name.eq_ignore_ascii_case("authorization").then(|| value.trim())
+                    })
+                    .and_then(|v| v.strip_prefix("Bearer "))
+                    .unwrap_or("")
+                    .to_string();
                 let body = serde_json::from_slice(&buf[head_end..]).unwrap_or(Value::Null);
-                let req = Req { method, path, query: query.to_string(), body };
+                let req = Req { method, path, workspace, auth, query: query.to_string(), body };
                 seen.lock().unwrap().push(req.clone());
                 let (status, reply) = handler(&req);
                 let _ = write!(
@@ -455,6 +471,73 @@ async fn run_tool_on_several_workspaces_follows_the_read_write_rule() {
     assert!(err && text.contains("exactly one workspace"), "{text}");
     let (err, _) = call(&server(&mock), &both, "run_tool", json!({ "name": "list_milestones", "arguments": { "projectId": "pj_1" } })).await;
     assert!(!err);
+}
+
+/// Two workspaces, each reached only with its own key.
+fn acme_and_beta() -> [Account; 2] {
+    let mut acme = account("acme", &all_permissions());
+    acme.key = "trm_acme".into();
+    let mut beta = account("beta", &all_permissions());
+    beta.key = "trm_beta".into();
+    [acme, beta]
+}
+
+#[tokio::test]
+async fn a_read_where_one_workspace_fails_keeps_each_answer_with_its_own_workspace() {
+    // beta's key was revoked after the connection resolved it: its calls now answer 401.
+    let mock = Mock::spawn(|r| match (r.workspace.as_str(), r.method.as_str(), r.path.as_str()) {
+        ("acme", "GET", "/tasks") => j(json!([{ "id": "in_1", "key": "ACME-1", "title": "Login", "status": "todo" }])),
+        ("beta", _, _) => (401, json!({ "statusCode": 401, "message": "API key revoked" }).to_string()),
+        _ => not_found(),
+    });
+    let (err, text) = call(&server(&mock), &acme_and_beta(), "find_work", json!({})).await;
+    assert!(!err, "one workspace answering is still an answer: {text}");
+    let v = parsed(&text);
+    let results = v["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1, "{text}");
+    assert_eq!(results[0]["workspace"], "acme");
+    assert_eq!(results[0]["tasks"][0]["key"], "ACME-1");
+    let errors = v["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 1, "{text}");
+    assert_eq!(errors[0]["workspace"], "beta");
+    assert!(errors[0]["error"].as_str().unwrap().contains("revoked"), "{text}");
+    for r in mock.calls() {
+        assert_eq!(r.auth, format!("trm_{}", r.workspace), "a workspace was called with another workspace's key");
+    }
+
+    // When every workspace fails the call is an error, never an empty answer.
+    let mock = Mock::spawn(|_| (401, json!({ "statusCode": 401, "message": "API key revoked" }).to_string()));
+    let (err, text) = call(&server(&mock), &acme_and_beta(), "find_work", json!({})).await;
+    assert!(err && text.contains("every workspace failed"), "{text}");
+}
+
+#[tokio::test]
+async fn a_write_lands_only_in_the_workspace_it_names() {
+    let mock = Mock::spawn(|r| match (r.method.as_str(), r.path.as_str()) {
+        ("GET", "/search") => j(json!({ "results": [] })),
+        ("POST", "/tasks") => j(json!({ "id": "in_9", "key": "BETA-9", "title": "x", "kind": "bug", "status": "backlog" })),
+        _ => not_found(),
+    });
+    let s = server(&mock);
+    let both = acme_and_beta();
+
+    for workspace in [json!(null), json!("acme,beta"), json!("gamma")] {
+        let mut args = json!({ "kind": "bug", "title": "x" });
+        if !workspace.is_null() {
+            args["workspace"] = workspace.clone();
+        }
+        let (err, text) = call(&s, &both, "create_task", args).await;
+        assert!(err, "workspace {workspace} must be refused: {text}");
+    }
+    assert!(mock.calls().is_empty(), "a refused write must not reach the API");
+
+    let (err, text) = call(&s, &both, "create_task", json!({ "kind": "bug", "title": "x", "workspace": "beta" })).await;
+    assert!(!err, "{text}");
+    assert!(!mock.calls().is_empty());
+    for r in mock.calls() {
+        assert_eq!((r.workspace.as_str(), r.auth.as_str()), ("beta", "trm_beta"), "{r:?}");
+    }
+    assert_eq!(mock.writes().len(), 1);
 }
 
 // ── the long tail is still callable by name ──

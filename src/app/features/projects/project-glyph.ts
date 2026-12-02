@@ -81,8 +81,8 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
   `,
 })
 export class ProjectGlyph {
-  /** Only the colour and icon are read, so a shared project (another workspace's) draws too. */
-  readonly project = input.required<Pick<Project, 'color' | 'icon'>>();
+  /** Only the look is read, so a project shared from another workspace fits too. */
+  readonly project = input.required<Pick<Project, 'icon' | 'color'>>();
   readonly size = input(16);
 
   /** A stored name (not an emoji, not the default): needs the icon table. */

@@ -712,9 +712,7 @@ export class AppSidebar {
     () => this.session.workspaces().length > 1 || this.shared.any(),
   );
   /** Shared projects the person hid from Shared with me; they can be brought back from there. */
-  protected readonly hiddenShared = computed(() =>
-    this.shared.items().filter((p) => p.placement && !p.placement.workspaceId),
-  );
+  protected readonly hiddenShared = this.shared.hidden;
   protected readonly showHidden = signal(false);
   /** "acme · 6 members" under the workspace name; "personal workspace" for the person's own. */
   protected readonly wsSub = computed(() => {

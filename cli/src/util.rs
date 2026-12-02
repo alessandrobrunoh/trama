@@ -74,6 +74,57 @@ pub fn read_stdin() -> Result<String> {
     Ok(buf)
 }
 
+/// API tokens for `--with-token`: one per non-empty line of piped stdin. When stdin is a terminal,
+/// reading to EOF would sit there silently, so ask for the tokens instead (hidden, one at a time,
+/// an empty line or Ctrl-D ends the list), or refuse when there is no one to ask.
+pub fn read_tokens(many: bool) -> Result<Vec<String>> {
+    if !std::io::stdin().is_terminal() {
+        return Ok(token_lines(&read_stdin()?));
+    }
+    if !interactive() {
+        return Err(
+            CliError::usage("--with-token reads stdin, which is a terminal here")
+                .hint("Pipe the key (`echo $KEY | trama … --with-token`), or pass --token."),
+        );
+    }
+    if !many {
+        let line = secret_line("API token (trm_…)")?.unwrap_or_default();
+        return Ok(token_lines(&line));
+    }
+    eprintln!("Paste API tokens one at a time; an empty line or Ctrl-D finishes.");
+    let mut tokens = vec![];
+    loop {
+        let label = format!("API token {} (trm_…)", tokens.len() + 1);
+        match secret_line(&label)? {
+            Some(line) if !line.is_empty() => tokens.extend(token_lines(&line)),
+            _ => return Ok(tokens),
+        }
+    }
+}
+
+/// One hidden line from the terminal; `None` on Ctrl-D.
+fn secret_line(label: &str) -> Result<Option<String>> {
+    let mut err = std::io::stderr();
+    write!(err, "{label}: ")?;
+    err.flush()?;
+    match rpassword::read_password() {
+        Ok(line) => Ok(Some(line.trim().to_string())),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+            eprintln!();
+            Ok(None)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn token_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 /// `-` = stdin, otherwise a file path.
 pub fn read_path_or_stdin(path: &str) -> Result<String> {
     if path == "-" {
