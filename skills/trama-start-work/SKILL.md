@@ -15,7 +15,10 @@ If the user only describes the work, use `find_work` or `search` for matching ta
 
 ## 2. Link your thread
 
-CLI `trama link <ID> --thread <current>`; MCP `link_thread {issue, threadUrl}`. The current thread is `DELTA_THREAD_URL`; if unset, ask the user for the link once.
+Check the task's `threadUrl`. If it is empty, link the current Delta thread before starting work:
+CLI `trama link <ID> --thread <current>`; MCP `link_thread {issue, threadUrl}`. The current thread is
+`DELTA_THREAD_URL`; if unset, ask the user for the link once. A task without a thread is not a reason
+to skip linking when `/trama <ID>` is invoked.
 
 A task links one thread. If it is linked to another one (409 `thread_already_linked`), do not relink. Ask the user whether to create a subtask for your work; once they agree, `trama sub <ID> "<title>" --link` or `create_task {parentId, title, threadUrl}`, and work on the subtask from then on.
 
