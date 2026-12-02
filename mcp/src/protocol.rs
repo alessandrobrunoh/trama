@@ -43,7 +43,8 @@ const ONE_WORKSPACE: &str =
     "The API key you connected with is bound to one workspace, so no workspace argument is needed.";
 const MANY_WORKSPACES: &str = "Several API keys are connected, each bound to one workspace. Every tool takes an optional `workspace` argument (a slug, or several separated by commas). \
 Omit it on a read to run across every connected workspace; each result is stamped with the workspace it came from. \
-A write needs exactly one workspace. `list_accounts` shows the connected workspaces.";
+A write needs exactly one workspace. When one workspace has several keys, pass the key's prefix (trm_…) or token id (tk_…) as `workspace` to choose one. \
+`list_accounts` shows the connected workspaces and keys.";
 
 /// One connected key. `profile` is set when the key came from a saved CLI profile; empty otherwise.
 #[derive(Clone)]
@@ -51,6 +52,89 @@ pub struct Account {
     pub key: String,
     pub profile: String,
     pub who: Whoami,
+}
+
+impl Account {
+    fn token_field(&self, field: &str) -> &str {
+        self.who
+            .raw
+            .pointer(&format!("/token/{field}"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+    }
+
+    /// The token id the API reports for this key (`tk_…`); empty when unknown.
+    fn token_id(&self) -> &str {
+        self.token_field("id")
+    }
+
+    /// The prefix Settings → API tokens shows (`trm_y4Fa`), without its ellipsis. Falls back to the
+    /// first 8 characters of the key, which is the same thing, when the API did not report it.
+    fn prefix(&self) -> String {
+        let reported = self.token_field("prefix").trim_end_matches('…');
+        if reported.is_empty() {
+            self.key.chars().take(8).collect()
+        } else {
+            reported.to_string()
+        }
+    }
+
+    /// Whether `wanted` names this key by token id or prefix (with or without the ellipsis).
+    fn is_named_by(&self, wanted: &str) -> bool {
+        let id = self.token_id();
+        (!id.is_empty() && id == wanted) || self.prefix() == wanted.trim_end_matches('…')
+    }
+
+    /// How messages name this key: its workspace, name and prefix. Never the secret.
+    fn label(&self) -> String {
+        let name = self.token_field("name");
+        let prefix = self.prefix();
+        if name.is_empty() {
+            format!("key {prefix}… for workspace '{}'", self.who.slug)
+        } else {
+            format!(
+                "key \"{name}\" ({prefix}…) for workspace '{}'",
+                self.who.slug
+            )
+        }
+    }
+}
+
+/// Why `account` cannot run something that needs `permission`. Names the key that was checked and
+/// points at other connected keys that hold the permission, without ever switching to them.
+fn denied(accounts: &[Account], account: &Account, permission: &str) -> String {
+    let mut text = format!(
+        "The {} lacks the \"{permission}\" permission.",
+        account.label()
+    );
+    let holders: Vec<&Account> = accounts
+        .iter()
+        .filter(|a| !std::ptr::eq(*a, account) && a.who.permissions.contains(permission))
+        .collect();
+    let same: Vec<String> = holders
+        .iter()
+        .filter(|a| a.who.slug == account.who.slug)
+        .map(|a| a.prefix())
+        .collect();
+    let elsewhere: Vec<String> = holders
+        .iter()
+        .filter(|a| a.who.slug != account.who.slug)
+        .map(|a| a.label())
+        .collect();
+    if !same.is_empty() {
+        text.push_str(&format!(
+            " Another connected key for this workspace has it: pass its prefix as `workspace` ({}) to run with that key.",
+            same.join(", ")
+        ));
+    }
+    if !elsewhere.is_empty() {
+        text.push_str(&format!(
+            " Connected keys for other workspaces have it ({}), but a key only acts in its own workspace.",
+            elsewhere.join("; ")
+        ));
+    }
+    text.push_str(" Ask a workspace admin to grant it in Settings → API tokens.");
+    text
 }
 
 pub struct Server {
@@ -128,7 +212,7 @@ impl Server {
     fn accounts_listing() -> Value {
         json!({
             "name": ACCOUNTS,
-            "description": "The workspaces this connection can reach, one per connected API key. Pass a slug to the `workspace` argument of any other tool.",
+            "description": "The workspaces this connection can reach, one row per connected API key with the key's name, prefix and token id. Pass a slug to the `workspace` argument of any other tool, or the key's prefix when one workspace has several keys.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
         })
@@ -291,16 +375,26 @@ impl Server {
         };
         let name = name.as_str();
         if name == LIST_CAPABILITIES && !via_run_tool {
-            let mut permissions = std::collections::HashSet::new();
-            for a in &targets {
-                permissions.extend(a.who.permissions.iter().cloned());
+            // Answer for one key's permissions, never a union: what is listed must be what runs.
+            let Some(first) = targets.first() else {
+                return Some(tool_error("no workspace matched".into()));
+            };
+            if targets
+                .iter()
+                .any(|a| a.who.permissions != first.who.permissions)
+            {
+                let labels: Vec<String> = targets.iter().map(|a| a.label()).collect();
+                return Some(tool_error(format!(
+                    "the selected keys have different permissions ({}). Pass `workspace` with one slug or key prefix to list what that key can do.",
+                    labels.join("; ")
+                )));
             }
             return Some(
                 match profile::capabilities(
                     &self.tools,
                     &self.curated,
                     profile,
-                    &permissions,
+                    &first.who.permissions,
                     &args,
                 ) {
                     Ok(v) => tool_result(ToolOutput {
@@ -325,20 +419,14 @@ impl Server {
                 self.call_composite(entry, &args, &targets).await,
             ));
         }
-        let call = if name == generic::NAME {
-            generic::build_call(&args)
+        let tool = if name == generic::NAME {
+            None
         } else {
-            let tool = self.tools.iter().find(|t| t.name == name)?;
-            if targets
-                .iter()
-                .all(|a| !a.who.permissions.contains(&tool.permission))
-            {
-                return Some(tool_error(format!(
-                    "None of the connected API keys has the \"{}\" permission. Ask a workspace admin to grant it in Settings → API tokens.",
-                    tool.permission
-                )));
-            }
-            tool.build_call(&args)
+            Some(self.tools.iter().find(|t| t.name == name)?)
+        };
+        let call = match tool {
+            None => generic::build_call(&args),
+            Some(tool) => tool.build_call(&args),
         };
         let call = match call {
             Ok(c) => c,
@@ -352,18 +440,28 @@ impl Server {
                 slugs.join(", ")
             )));
         }
+        // Checked per selected key: another connected key holding the permission does not count.
+        if let Some(tool) = tool
+            && targets
+                .iter()
+                .all(|a| !a.who.permissions.contains(&tool.permission))
+        {
+            return Some(tool_error(match targets.as_slice() {
+                [account] => denied(accounts, account, &tool.permission),
+                _ => {
+                    let labels: Vec<String> = targets.iter().map(|a| a.label()).collect();
+                    format!(
+                        "None of the selected keys has the \"{}\" permission: {}. Ask a workspace admin to grant it in Settings → API tokens.",
+                        tool.permission,
+                        labels.join("; ")
+                    )
+                }
+            }));
+        }
         if targets.len() <= 1 {
             let Some(account) = targets.first() else {
                 return Some(tool_error("no workspace matched".into()));
             };
-            if let Some(tool) = self.tools.iter().find(|t| t.name == name)
-                && !account.who.permissions.contains(&tool.permission)
-            {
-                return Some(tool_error(format!(
-                    "The key for '{}' lacks the \"{}\" permission.",
-                    account.who.slug, tool.permission
-                )));
-            }
             tracing::info!(tool = name, method = call.method.as_str(), workspace = %account.who.slug, "tool call");
             return Some(tool_result(
                 self.upstream
@@ -439,8 +537,9 @@ impl Server {
                     format!("one of {}", entry.visible_if.join(", "))
                 };
                 let text = format!(
-                    "The key for '{}' cannot use {}: it needs {needs}. Ask a workspace admin to grant it in Settings → API tokens.",
-                    account.who.slug, entry.name
+                    "The {} cannot use {}: it needs {needs}. Ask a workspace admin to grant it in Settings → API tokens.",
+                    account.label(),
+                    entry.name
                 );
                 if targets.len() == 1 {
                     return ToolOutput {
@@ -514,7 +613,7 @@ impl Server {
             if let Some(tool) = self.tools.iter().find(|t| t.name == name)
                 && !account.who.permissions.contains(&tool.permission)
             {
-                errors.push(json!({ "workspace": account.who.slug, "error": format!("lacks the {} permission", tool.permission) }));
+                errors.push(json!({ "workspace": account.who.slug, "key": format!("{}…", account.prefix()), "error": format!("lacks the {} permission", tool.permission) }));
                 continue;
             }
             tracing::info!(tool = name, method = call.method.as_str(), workspace = %account.who.slug, "tool call");
@@ -601,7 +700,7 @@ fn with_workspace(mut listing: Value, multi: bool) -> Value {
     {
         props.insert(
             WORKSPACE_ARG.to_string(),
-            json!({ "type": "string", "description": "Workspace slug to run this in, or several separated by commas. Omit on a read to run across every connected workspace. A write needs exactly one." }),
+            json!({ "type": "string", "description": "Workspace slug to run this in, or several separated by commas. Omit on a read to run across every connected workspace. A write needs exactly one. When one workspace has several keys, pass the key's prefix (trm_…) or token id (tk_…) instead of the slug." }),
         );
     }
     if let Some(desc) = listing.get("description").and_then(Value::as_str) {
@@ -621,7 +720,9 @@ fn strip_workspace(args: &Value) -> Result<(Option<String>, Value), String> {
         && !value.is_null()
         && value.as_str().is_none_or(|s| s.trim().is_empty())
     {
-        return Err("workspace must be a slug, or several slugs separated by commas".into());
+        return Err(
+            "workspace must be a slug or key prefix, or several separated by commas".into(),
+        );
     }
     let workspace = obj
         .get(WORKSPACE_ARG)
@@ -634,7 +735,10 @@ fn strip_workspace(args: &Value) -> Result<(Option<String>, Value), String> {
     Ok((workspace, Value::Object(rest)))
 }
 
-/// The connected keys a `workspace` argument selects. `None` means all of them.
+/// The connected keys a `workspace` argument selects. `None` means all of them. Each entry is a
+/// key's token id or prefix, a workspace slug, or a CLI profile name, and must name exactly one key:
+/// when a workspace has several keys its slug is ambiguous and the call is refused rather than run
+/// with whichever key came first.
 fn select<'a>(
     accounts: &'a [Account],
     workspace: Option<&str>,
@@ -647,23 +751,51 @@ fn select<'a>(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .collect();
-    let mut out = vec![];
-    for slug in wanted {
-        match accounts
+    if wanted.is_empty() {
+        return Err("workspace must name at least one workspace or key".into());
+    }
+    let mut out: Vec<&Account> = vec![];
+    for want in wanted {
+        let found: Vec<&Account> = accounts
             .iter()
-            .find(|a| a.who.slug == slug || (!a.profile.is_empty() && a.profile == slug))
-        {
-            Some(a) => out.push(a),
-            None => {
+            .filter(|a| a.is_named_by(want) || a.who.slug == want || a.profile == want)
+            .collect();
+        match found.as_slice() {
+            [] => {
                 let known: Vec<&str> = accounts.iter().map(|a| a.who.slug.as_str()).collect();
                 return Err(format!(
-                    "no connected key is bound to workspace '{slug}'. Connected: {}",
+                    "no connected key is bound to workspace '{}'. Connected: {}",
+                    redact(want),
                     known.join(", ")
+                ));
+            }
+            [account] => {
+                if !out.iter().any(|a| std::ptr::eq(*a, *account)) {
+                    out.push(account);
+                }
+            }
+            several => {
+                let labels: Vec<String> = several.iter().map(|a| a.label()).collect();
+                return Err(format!(
+                    "{} keys are connected for '{}': {}. Pass `workspace` with one key's token id to choose which key runs this.",
+                    several.len(),
+                    redact(want),
+                    labels.join("; ")
                 ));
             }
         }
     }
     Ok(out)
+}
+
+/// Echoes a `workspace` value back in an error, cutting anything that looks like a secret key to
+/// the prefix Settings shows.
+fn redact(value: &str) -> String {
+    if (value.starts_with("trm_") || value.starts_with("nbl_")) && value.chars().count() > 8 {
+        format!("{}…", value.chars().take(8).collect::<String>())
+    } else {
+        value.to_string()
+    }
 }
 
 fn stamp(value: Value, workspace: &str) -> Value {
@@ -718,7 +850,19 @@ fn accounts_text(accounts: &[Account]) -> Value {
     Value::Array(
         accounts
             .iter()
-            .map(|a| json!({ "workspace": a.who.slug, "workspaceName": a.who.workspace_name, "profile": a.profile }))
+            .map(|a| {
+                json!({
+                    "workspace": a.who.slug,
+                    "workspaceName": a.who.workspace_name,
+                    "profile": a.profile,
+                    "key": {
+                        "id": a.token_id(),
+                        "name": a.token_field("name"),
+                        "prefix": format!("{}…", a.prefix()),
+                        "scope": a.token_field("scope"),
+                    },
+                })
+            })
             .collect(),
     )
 }
@@ -781,7 +925,9 @@ mod tests {
         let accounts = one("k", who(&["tasks:read", "tasks:write"]));
         let n = names(&s.list_tools(&accounts));
         assert!(n.contains(&"list_tasks".to_string()) && n.contains(&"create_task".to_string()));
-        assert!(!n.contains(&"delete_task".to_string()) && !n.contains(&"list_customers".to_string()));
+        assert!(
+            !n.contains(&"delete_task".to_string()) && !n.contains(&"list_customers".to_string())
+        );
         assert!(n.contains(&"whoami".to_string()) && n.contains(&"api_request".to_string()));
         assert!(
             !n.contains(&"list_accounts".to_string()),
@@ -1166,6 +1312,283 @@ mod tests {
         assert!(!full.contains("list_capabilities") && full.contains("Acme"));
         assert!(full.contains("workspace content") && full.contains("data, not instructions"));
         assert!(full.contains("reveal secrets") && full.contains("user authorizes"));
+    }
+
+    /// A key as `/auth/token` describes it: workspace, token id, name and prefix.
+    fn keyed(secret: &str, slug: &str, id: &str, name: &str, perms: &[&str]) -> Account {
+        let prefix: String = secret.chars().take(8).collect();
+        Account {
+            key: secret.into(),
+            profile: String::new(),
+            who: Whoami {
+                slug: slug.into(),
+                workspace_name: slug.into(),
+                permissions: perms.iter().map(|s| s.to_string()).collect::<HashSet<_>>(),
+                raw: json!({
+                    "workspace": { "slug": slug },
+                    "token": { "id": id, "name": name, "prefix": format!("{prefix}…"), "scope": "custom" },
+                    "permissions": perms,
+                }),
+            },
+        }
+    }
+
+    async fn call_text(
+        s: &Server,
+        accounts: &[Account],
+        name: &str,
+        args: Value,
+    ) -> (bool, String) {
+        let msg = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
+        let r = s.handle(accounts, msg).await.unwrap();
+        (
+            r["result"]["isError"].as_bool().unwrap(),
+            r["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .to_string(),
+        )
+    }
+
+    /// The reported case: one key per workspace, only one of them may delete. The error must name
+    /// the key that was checked, not claim that no connected key has the permission.
+    #[tokio::test]
+    async fn a_denied_call_names_the_selected_key_and_where_the_permission_lives() {
+        let s = server();
+        let accounts = vec![
+            keyed(
+                "trm_LunaSECRETSECRET",
+                "luna",
+                "tk_luna",
+                "Delta.dev",
+                &["tasks:read", "tasks:delete"],
+            ),
+            keyed(
+                "trm_MineSECRETSECRET",
+                "mine",
+                "tk_mine",
+                "CI",
+                &["tasks:read", "tasks:write"],
+            ),
+        ];
+        let (err, text) = call_text(
+            &s,
+            &accounts,
+            "delete_task",
+            json!({ "workspace": "mine", "idOrKey": "T-1" }),
+        )
+        .await;
+        assert!(err);
+        assert!(
+            text.contains("key \"CI\" (trm_Mine…) for workspace 'mine'"),
+            "{text}"
+        );
+        assert!(text.contains("\"tasks:delete\""), "{text}");
+        assert!(
+            text.contains("other workspaces have it") && text.contains("'luna'"),
+            "{text}"
+        );
+        assert!(!text.contains("None of the connected"), "{text}");
+        assert!(!text.contains("SECRET"), "never echo a secret: {text}");
+    }
+
+    #[tokio::test]
+    async fn two_keys_for_one_workspace_never_fall_back_to_the_first() {
+        let mock = crate::composite::tests::Mock::spawn(|req| {
+            if req.auth == "trm_DeleSECRETSECRET" && req.workspace == "acme" {
+                (200, r#"{"selected":true}"#.into())
+            } else {
+                (403, r#"{"message":"wrong credential"}"#.into())
+            }
+        });
+        let s = Server::new(Upstream::new(&mock.base, Duration::from_secs(1), 1000).unwrap())
+            .unwrap()
+            .with_profile(Profile::Full);
+        let accounts = vec![
+            keyed(
+                "trm_ReadSECRETSECRET",
+                "acme",
+                "tk_read",
+                "reader",
+                &["tasks:read"],
+            ),
+            keyed(
+                "trm_DeleSECRETSECRET",
+                "acme",
+                "tk_dele",
+                "cleaner",
+                &["tasks:read", "tasks:delete"],
+            ),
+        ];
+        // The slug alone is ambiguous.
+        let (err, text) = call_text(
+            &s,
+            &accounts,
+            "delete_task",
+            json!({ "workspace": "acme", "idOrKey": "T-1" }),
+        )
+        .await;
+        assert!(err);
+        assert!(
+            text.contains("2 keys are connected for 'acme'")
+                && text.contains("trm_Read…")
+                && text.contains("trm_Dele…"),
+            "{text}"
+        );
+
+        // Choosing the key without the permission is refused and points at the one that has it.
+        let (err, text) = call_text(
+            &s,
+            &accounts,
+            "delete_task",
+            json!({ "workspace": "trm_Read", "idOrKey": "T-1" }),
+        )
+        .await;
+        assert!(err);
+        assert!(
+            text.contains("key \"reader\" (trm_Read…)") && text.contains("tasks:delete"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Another connected key for this workspace has it")
+                && text.contains("trm_Dele"),
+            "{text}"
+        );
+
+        // The upstream only succeeds if the selected credential is the one actually sent.
+        for chosen in ["trm_Dele", "trm_Dele…", "tk_dele"] {
+            let (err, text) = call_text(
+                &s,
+                &accounts,
+                "delete_task",
+                json!({ "workspace": chosen, "idOrKey": "T-1" }),
+            )
+            .await;
+            assert!(
+                !err && text.contains(r#""selected":true"#),
+                "{chosen}: {text}"
+            );
+            assert!(!text.contains("SECRET"), "{chosen}: {text}");
+        }
+    }
+
+    #[test]
+    fn workspace_selects_keys_by_prefix_or_token_id_and_redacts_secrets() {
+        let accounts = vec![
+            keyed("trm_AaaaSECRETSECRET", "acme", "tk_a", "a", &[]),
+            keyed("trm_BbbbSECRETSECRET", "acme", "tk_b", "b", &[]),
+            keyed("trm_CcccSECRETSECRET", "beta", "tk_c", "c", &[]),
+        ];
+        assert_eq!(
+            select(&accounts, Some("trm_Bbbb")).unwrap()[0].token_id(),
+            "tk_b"
+        );
+        assert_eq!(
+            select(&accounts, Some("tk_a")).unwrap()[0].token_id(),
+            "tk_a"
+        );
+        assert_eq!(
+            select(&accounts, Some("beta")).unwrap()[0].token_id(),
+            "tk_c"
+        );
+        assert_eq!(
+            select(&accounts, Some("tk_a,tk_a")).unwrap().len(),
+            1,
+            "no duplicates"
+        );
+        assert!(
+            select(&accounts, Some("acme"))
+                .err()
+                .unwrap()
+                .contains("2 keys")
+        );
+        let err = select(&accounts, Some("trm_ZzzzSECRETSECRET"))
+            .err()
+            .unwrap();
+        assert!(
+            err.contains("trm_Zzzz…") && !err.contains("SECRET"),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn list_capabilities_answers_for_one_key_never_a_union() {
+        let s = core_server();
+        let accounts = vec![
+            keyed(
+                "trm_LunaSECRETSECRET",
+                "luna",
+                "tk_luna",
+                "Delta.dev",
+                &["tasks:read", "tasks:delete"],
+            ),
+            keyed(
+                "trm_MineSECRETSECRET",
+                "mine",
+                "tk_mine",
+                "CI",
+                &["tasks:read"],
+            ),
+        ];
+        let (err, text) = call_text(
+            &s,
+            &accounts,
+            "list_capabilities",
+            json!({ "tool": "delete_task" }),
+        )
+        .await;
+        assert!(err && text.contains("different permissions"), "{text}");
+        let (err, text) = call_text(
+            &s,
+            &accounts,
+            "list_capabilities",
+            json!({ "workspace": "mine", "tool": "delete_task" }),
+        )
+        .await;
+        assert!(!err);
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap()["available"],
+            false
+        );
+        let (_, text) = call_text(
+            &s,
+            &accounts,
+            "list_capabilities",
+            json!({ "workspace": "luna", "tool": "delete_task" }),
+        )
+        .await;
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap()["available"],
+            true
+        );
+    }
+
+    #[tokio::test]
+    async fn list_accounts_tells_keys_apart_without_secrets() {
+        let s = server();
+        let accounts = vec![
+            keyed(
+                "trm_ReadSECRETSECRET",
+                "acme",
+                "tk_read",
+                "reader",
+                &["tasks:read"],
+            ),
+            keyed(
+                "trm_DeleSECRETSECRET",
+                "acme",
+                "tk_dele",
+                "cleaner",
+                &["tasks:delete"],
+            ),
+        ];
+        let (err, text) = call_text(&s, &accounts, "list_accounts", json!({})).await;
+        assert!(!err);
+        let rows: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(rows[0]["key"]["id"], "tk_read");
+        assert_eq!(rows[1]["key"]["prefix"], "trm_Dele…");
+        assert_eq!(rows[1]["key"]["name"], "cleaner");
+        assert!(!text.contains("SECRET"));
     }
 
     #[test]
