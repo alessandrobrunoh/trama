@@ -13,13 +13,15 @@ use tower_http::trace::TraceLayer;
 use crate::json::JSON_BODY_LIMIT;
 use crate::{AppError, Config};
 
-/// Headers a browser may send cross-origin (the NestJS CORS allow-list).
-const ALLOWED_HEADERS: [HeaderName; 5] = [
+/// Headers a browser may send cross-origin (the NestJS CORS allow-list, plus the protocol
+/// version MCP clients send when they read the OAuth metadata).
+const ALLOWED_HEADERS: [HeaderName; 6] = [
     header::CONTENT_TYPE,
     header::AUTHORIZATION,
     HeaderName::from_static("x-client-id"),
     HeaderName::from_static("x-requested-with"),
     header::ACCEPT,
+    HeaderName::from_static("mcp-protocol-version"),
 ];
 
 const ALLOWED_METHODS: [Method; 6] =
@@ -64,14 +66,30 @@ fn header_layer(name: HeaderName, value: &'static str) -> SetResponseHeaderLayer
     SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value))
 }
 
+/// The OAuth endpoints MCP clients call from any origin (a browser-based client such as the
+/// MCP Inspector included). None of them reads the session cookie, so letting every origin call
+/// them shares nothing a cross-origin page could not already get.
+pub const OPEN_CORS_PATHS: [&str; 4] = [
+    "/.well-known/oauth-authorization-server",
+    "/api/oauth/register",
+    "/api/oauth/token",
+    "/api/oauth/revoke",
+];
+
 fn cors(config: &Config) -> CorsLayer {
-    let origins = config.cors_origins.iter().filter_map(|origin| {
-        HeaderValue::from_str(origin)
-            .inspect_err(|_| tracing::warn!(%origin, "ignoring invalid CORS origin"))
-            .ok()
-    });
+    let origins: Vec<HeaderValue> = config
+        .cors_origins
+        .iter()
+        .filter_map(|origin| {
+            HeaderValue::from_str(origin)
+                .inspect_err(|_| tracing::warn!(%origin, "ignoring invalid CORS origin"))
+                .ok()
+        })
+        .collect();
     CorsLayer::new()
-        .allow_origin(AllowOrigin::list(origins))
+        .allow_origin(AllowOrigin::predicate(move |origin, parts| {
+            origins.contains(origin) || OPEN_CORS_PATHS.contains(&parts.uri.path())
+        }))
         .allow_credentials(true)
         .allow_headers(ALLOWED_HEADERS)
         .allow_methods(ALLOWED_METHODS)
@@ -171,6 +189,29 @@ mod tests {
         assert!(allowed.contains("x-client-id"), "{allowed}");
 
         let res = send(app(false), preflight("https://evil.example")).await;
+        assert!(!res.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    #[tokio::test]
+    async fn lets_any_origin_call_the_oauth_protocol_endpoints() {
+        let preflight = |uri: &str| {
+            Request::builder()
+                .method(Method::OPTIONS)
+                .uri(uri)
+                .header(header::ORIGIN, "https://inspector.example")
+                .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .body(Body::empty())
+                .unwrap()
+        };
+        for uri in OPEN_CORS_PATHS {
+            let res = send(app(false), preflight(uri)).await;
+            assert_eq!(
+                res.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+                "https://inspector.example",
+                "{uri}"
+            );
+        }
+        let res = send(app(false), preflight("/api/oauth/authorize")).await;
         assert!(!res.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
     }
 

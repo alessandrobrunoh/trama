@@ -99,6 +99,8 @@ import type {
   EventsQuery,
   LoginInput,
   MeResponse,
+  OAuthApproveInput,
+  OAuthAuthorizeRequest,
   SearchResults,
   SignupInput,
   UpdateAgentInput,
@@ -411,6 +413,22 @@ export class ApiClient {
       return { token: token as unknown as ApiToken, secret: String(secret ?? '') };
     },
     remove: (slug: string, id: ID) => this.del(`${this.w(slug)}/tokens/${id}`),
+  };
+
+  /**
+   * The OAuth consent page (`/oauth/authorize`). `request` forwards the page's query string as is; a
+   * 400 may carry `redirectUrl` in `ApiError.body` (the error goes back to the client). `approve`
+   * returns where to send the browser.
+   */
+  readonly oauth = {
+    request: (query: string) =>
+      this.get<OAuthAuthorizeRequest>(
+        query ? `/oauth/authorize?${query}` : '/oauth/authorize',
+        undefined,
+        { quiet: true },
+      ),
+    approve: (slug: string, input: OAuthApproveInput) =>
+      this.post<{ redirectUrl: string }>(`${this.w(slug)}/oauth/authorize`, input, { quiet: true }),
   };
 
   // ───────────────────────── domain ─────────────────────────

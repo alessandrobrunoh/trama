@@ -66,7 +66,8 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.trama.rule=Host(`trama.alessandrobrunoh.it`) && PathPrefix(`/api`)
+      # the OAuth authorization server metadata of the issuer (the site origin) is served by the API
+      - traefik.http.routers.trama.rule=Host(`trama.alessandrobrunoh.it`) && (PathPrefix(`/api`) || PathPrefix(`/.well-known/oauth-authorization-server`))
       - traefik.http.routers.trama.priority=100
       - traefik.http.routers.trama.entrypoints=websecure
       - traefik.http.routers.trama.tls=true
@@ -88,6 +89,8 @@ services:
       # MCP and API communicate over the trusted Compose network; HTTP is unencrypted.
       TRAMA_MCP_ALLOW_INTERNAL_HTTP: "true"
       MCP_BIND: 0.0.0.0:8080
+      # announced to OAuth clients in the protected resource metadata
+      MCP_PUBLIC_URL: https://trama.alessandrobrunoh.it/mcp
     networks:
       - default
       - proxy
@@ -97,7 +100,8 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.trama-mcp.rule=Host(`trama.alessandrobrunoh.it`) && PathPrefix(`/mcp`)
+      # plus its OAuth protected resource metadata (RFC 9728)
+      - traefik.http.routers.trama-mcp.rule=Host(`trama.alessandrobrunoh.it`) && (PathPrefix(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
       - traefik.http.routers.trama-mcp.priority=100
       - traefik.http.routers.trama-mcp.entrypoints=websecure
       - traefik.http.routers.trama-mcp.tls=true

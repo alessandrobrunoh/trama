@@ -178,6 +178,36 @@ export interface CreatedToken {
   secret: string;
 }
 
+// ───── OAuth (MCP clients signing in) ─────
+/** The scopes an OAuth client can be granted: a preset token scope, never `custom`. */
+export type OAuthScope = Exclude<TokenScope, 'custom'>;
+/** A workspace the signed-in user can connect, and how far. */
+export interface OAuthWorkspaceOption {
+  id: ID;
+  slug: string;
+  name: string;
+  /** False when the user cannot create API tokens in this workspace. */
+  canAuthorize: boolean;
+  /** True when the user may grant the `admin` scope here. */
+  canAdmin: boolean;
+}
+/** `GET /oauth/authorize?<query>`: the validated authorization request, for the consent page. */
+export interface OAuthAuthorizeRequest {
+  client: { id: string; name: string; uri: string | null };
+  /** The validated redirect URI. */
+  redirectUri: string;
+  /** The strongest scope the client asked for, if any. */
+  requestedScope: OAuthScope | null;
+  workspaces: OAuthWorkspaceOption[];
+  /** Full URL to navigate to when the user cancels. */
+  denyUrl: string;
+}
+/** `POST /w/:slug/oauth/authorize`: `params` are the authorization request's query params. */
+export interface OAuthApproveInput {
+  params: Record<string, string>;
+  scope: OAuthScope;
+}
+
 // ───── projects ─────
 export interface CreateProjectInput {
   name: string;

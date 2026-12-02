@@ -26,6 +26,7 @@ use utoipa::openapi::OpenApi as Document;
         (name = "issues", description = "Tasks: the unit of work, its keys, sub-issues and briefing"),
         (name = "milestones", description = "Project milestones"),
         (name = "notifications", description = "The inbox, notification settings and Web Push"),
+        (name = "oauth", description = "OAuth 2.1 consent for MCP clients (the protocol endpoints are outside this document)"),
         (name = "outgoing-webhooks", description = "Signed webhooks to your own URLs for domain events"),
         (name = "projects", description = "Projects: the unit of planning, their tags, statuses, health, labels and repository"),
         (name = "routing", description = "External source routing rules for project tasks"),
@@ -61,6 +62,7 @@ pub fn api_doc() -> Document {
     doc.merge(trama_issues::ApiDoc::openapi());
     doc.merge(trama_milestones::ApiDoc::openapi());
     doc.merge(trama_notifications::ApiDoc::openapi());
+    doc.merge(trama_oauth::ApiDoc::openapi());
     doc.merge(trama_outgoing_webhooks::ApiDoc::openapi());
     doc.merge(trama_projects::ApiDoc::openapi());
     doc.merge(trama_routing::ApiDoc::openapi());

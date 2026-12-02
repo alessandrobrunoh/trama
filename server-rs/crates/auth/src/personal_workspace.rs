@@ -37,6 +37,7 @@ pub const RESERVED_SLUGS: &[&str] = &[
     "invite",
     "shared",
     "my-tasks",
+    "oauth",
 ];
 
 /// Longest slug (`SLUG_MAX`).
