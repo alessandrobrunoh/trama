@@ -13,19 +13,28 @@ Read `.trama` first (below). For the task `<ID>` (`TRM-128`, `TRM-128.3`):
 
 1. `trama show <ID> --json`: read the task, subtasks, decisions and record.
 2. Check `task.threadUrl`. If empty, use `DELTA_THREAD_URL`, or get the current ID from
-   `DELTA_CURRENT_THREAD_ID` / `delta thread tree`, then run
-   `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"` with `TRAMA_THREAD_URL_BASE` configured.
-   Do not guess the base URL; ask for the full URL/configuration if neither is available. Do not leave
-   the task unlinked when `/trama <ID>` starts work. If it already links this thread, do nothing. If it
-   links another thread, the command exits non-zero ("already linked"): ask the user, then
+   `DELTA_CURRENT_THREAD_ID` / `delta thread tree`. When organization sharing is authorized and a URL
+   is needed, run `delta thread share --visibility organization <THREAD_ID>` and link using the URL it
+   returns. Sharing exposes the thread and its files; never share without authorization and always
+   use organization visibility when sharing. If sharing fails because the repository belongs to a
+   different organization, stop and ask the user to resolve it. Do not guess the URL or base. Do not
+   leave the task unlinked when `/trama <ID>` starts work. If it already links this thread, do nothing.
+   If it links another thread, the command exits non-zero ("already linked"): ask the user, then
    `trama sub <ID> "<title>" --link` and continue on the new subtask.
+   If the current Delta thread cannot be identified and linked, stop: do not change status, start a
+   timer, or implement the task until the link succeeds.
 3. `trama status <ID> in-progress`: the only status you ever set. Never set `in_review` or `done`.
 4. After each turn that edits files: `trama sync <ID> --summary "…" --files-from-git`.
 5. When you open a PR: `trama sync <ID> --pr <url>`.
 6. Before touching a file: `trama decisions --path <file>`.
 7. `trama sync` also sends your active minutes (`--minutes N`) as a suggested time entry for a person to accept.
 
-The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub --link` and `sync --all` read it when `--thread` is not given). If it is unset, ask the user once for the thread link. A bare `th_…` id needs `TRAMA_THREAD_URL_BASE`; otherwise pass the full http(s) URL.
+Use `DELTA_THREAD_URL` when set; otherwise get the current ID from `DELTA_CURRENT_THREAD_ID` or
+`delta thread tree`. If a URL is needed and organization sharing is authorized, use
+`delta thread share --visibility organization <THREAD_ID>` and pass its returned URL. A bare ID needs
+`TRAMA_THREAD_URL_BASE` so the CLI can form its URL. If neither a full URL nor a configured base is
+available, ask once and do not start the task until it is configured and linked. (`link`, `sub --link`
+and `sync --all` use the current thread.)
 
 ## Short verbs
 
