@@ -19,6 +19,8 @@ import {
   LucideFlag,
   LucideHistory,
   LucideListTree,
+  LucidePin,
+  LucidePinOff,
   LucidePlus,
   LucideSearch,
   LucideSettings,
@@ -29,6 +31,7 @@ import { BrnCommand, BrnCommandInput } from '@spartan-ng/brain/command';
 import { HlmCommandImports } from '@spartan-ng/helm/command';
 import type { IssueStatus } from '../../core/contracts/domain';
 import { ISSUE_STATUSES, ISSUE_STATUS_META } from '../../core/meta';
+import { FavoritesStore } from '../../core/stores/favorites.store';
 import { TramaStore } from '../../core/stores/trama.store';
 import { UiStore } from '../../core/stores/ui.store';
 import { ALL_NAV, navForRole } from '../../layout/nav';
@@ -274,6 +277,7 @@ export class CommandPanel {
   private readonly router = inject(Router);
   private readonly searchSvc = inject(SearchService);
   private readonly milestoneActions = inject(MilestoneActions);
+  private readonly pins = inject(FavoritesStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly command = viewChild(BrnCommand);
 
@@ -411,6 +415,22 @@ export class CommandPanel {
           icon: LucideFlag,
           run: () => this.openPage('milestone'),
         });
+    }
+    // Pin the open task or project to the sidebar; pins are personal, so every role may.
+    const subject = this.pins.current();
+    if (subject && subject.type !== 'view') {
+      const pinned = this.pins.has(subject.type, subject.id);
+      const what = subject.type === 'issue' ? 'task' : 'project';
+      out.push({
+        id: 'ctx:pin',
+        label: pinned ? `Unpin ${what} from sidebar` : `Pin ${what} to sidebar`,
+        keywords: 'pin unpin favorite star sidebar',
+        icon: pinned ? LucidePinOff : LucidePin,
+        run: () => {
+          void this.pins.toggle(subject.type, subject.id);
+          this.ui.closeModal();
+        },
+      });
     }
     for (const n of navForRole(ALL_NAV, this.store.isGuest()))
       out.push({

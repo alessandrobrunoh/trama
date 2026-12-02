@@ -1,8 +1,19 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { LucideBox, LucideDynamicIcon, LucidePlus, LucideSearch, LucideX } from '@lucide/angular';
+import {
+  LucideBox,
+  LucideDynamicIcon,
+  LucideExternalLink,
+  LucidePin,
+  LucidePinOff,
+  LucidePlus,
+  LucideSearch,
+  LucideX,
+} from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { TramaStore, UiStore } from '../../core';
+import { HlmContextMenuImports } from '@spartan-ng/helm/context-menu';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { FavoritesStore, TramaStore, UiStore } from '../../core';
 import { ListStateStore } from '../../core/stores/list-state.store';
 import { TopBarActions } from '../../layout/page-chrome';
 import { ActorAvatar } from '../../shared/actor-avatar';
@@ -34,6 +45,8 @@ import { SearchInput } from '../../shared/search-input';
     LabelChips,
     RouterLink,
     HlmButtonImports,
+    HlmContextMenuImports,
+    HlmDropdownMenuImports,
     LucideDynamicIcon,
     PageHeader,
     Picker,
@@ -47,6 +60,22 @@ import { SearchInput } from '../../shared/search-input';
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
+    <!-- Right-click menu of a project row -->
+    <ng-template #projectMenu let-p>
+      @let isPinned = pins.has('project', p.id);
+      <hlm-dropdown-menu class="w-56">
+        <hlm-dropdown-menu-group>
+          <button hlmDropdownMenuItem (triggered)="open(p.id)">
+            <svg [lucideIcon]="openIcon" [size]="14"></svg> Open
+          </button>
+          <button hlmDropdownMenuItem (triggered)="pins.toggle('project', p.id)">
+            <svg [lucideIcon]="isPinned ? unpinIcon : pinIcon" [size]="14"></svg>
+            {{ isPinned ? 'Unpin from sidebar' : 'Pin to sidebar' }}
+          </button>
+        </hlm-dropdown-menu-group>
+      </hlm-dropdown-menu>
+    </ng-template>
+
     <ng-template appTopBarActions>
       @if (canManage()) {
         <button hlmBtn (click)="create()">
@@ -128,6 +157,8 @@ import { SearchInput } from '../../shared/search-input';
               @let p = row.project;
               <a
                 [routerLink]="['/', slug(), 'projects', p.id]"
+                [hlmContextMenuTrigger]="projectMenu"
+                [hlmContextMenuTriggerData]="{ $implicit: p }"
                 [attr.data-row-id]="p.id"
                 role="listitem"
                 class="border-border focus-visible:ring-ring flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 outline-none focus-visible:ring-1 focus-visible:ring-inset md:min-h-[39.5px] md:flex-nowrap md:py-0"
@@ -195,6 +226,10 @@ export class ProjectListPage {
   protected readonly searchIcon = LucideSearch;
   protected readonly xIcon = LucideX;
   protected readonly boxIcon = LucideBox;
+  protected readonly openIcon = LucideExternalLink;
+  protected readonly pinIcon = LucidePin;
+  protected readonly unpinIcon = LucidePinOff;
+  protected readonly pins = inject(FavoritesStore);
   protected get statuses() {
     return projectStatusOptions(this.store.settings().statuses.project);
   }
@@ -269,6 +304,10 @@ export class ProjectListPage {
     e.preventDefault();
     e.stopPropagation();
     void this.router.navigate(['/', this.slug(), 'projects', projectId], { queryParams: tasksQuery() });
+  }
+
+  protected open(projectId: string): void {
+    void this.router.navigate(['/', this.slug(), 'projects', projectId]);
   }
 
   protected create(): void {

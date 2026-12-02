@@ -1,5 +1,6 @@
-// The signed-in user's favorites in the open workspace (Settings aside, the sidebar's "Favorites").
-// Stored on the server per user, so they follow the person across browsers and devices.
+// The signed-in user's pins in the open workspace (the sidebar's "Pinned" section). The UI calls them
+// pins; the API and storage keep the older name, favorites. Stored on the server per user, so they
+// follow the person across browsers and devices.
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
@@ -143,7 +144,7 @@ export class FavoritesStore {
         });
       }
       const err = ApiError.from(e);
-      if (!err.isForbidden) this.notifier.error('Could not update favorites', { description: err.message });
+      if (!err.isForbidden) this.notifier.error('Could not update pins', { description: err.message });
     } finally {
       if (!this.intent.busy(key)) this.confirmed.delete(key);
     }

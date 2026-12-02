@@ -413,12 +413,12 @@ html[data-keyboard='open'] .mobile-tabbar {
 }
 
 .mobile-header__end [data-slot='button'],
-.mobile-header__end app-favorite-button button {
+.mobile-header__end app-pin-button button {
   min-block-size: 2.75rem;
 }
 
 .mobile-header__end [data-slot='button'][aria-label],
-.mobile-header__end app-favorite-button button {
+.mobile-header__end app-pin-button button {
   min-inline-size: 2.75rem;
 }
 

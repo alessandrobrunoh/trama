@@ -26,6 +26,7 @@ import {
   type Issue,
 } from '../../core';
 import { TopBarActions, usePageCrumbs } from '../../layout/page-chrome';
+import { PinButton } from '../../shared/pin-button';
 import { EmptyState } from '../../shared/empty-state';
 import { PageHeader } from '../../shared/page-header';
 import { Kbd } from '../../shared/kbd';
@@ -76,6 +77,7 @@ const TONE_COLOR: Record<BurnTone, string> = {
     RouterLink,
     HlmButtonImports,
     TopBarActions,
+    PinButton,
     EmptyState,
     InlineText,
     Kbd,
@@ -99,6 +101,7 @@ const TONE_COLOR: Record<BurnTone, string> = {
       <app-page-header [title]="p.name" [actors]="members()" />
 
       <ng-template appTopBarActions>
+        <app-pin-button type="project" [subjectId]="p.id" />
         @if (current() === 'sources') {
           @if (canShare()) {
             <button hlmBtn variant="outline" (click)="sharing.set(true)">
