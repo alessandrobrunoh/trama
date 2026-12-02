@@ -16,6 +16,7 @@ import type {
   AttentionItem,
   Artifact,
   ApiToken,
+  TokenActivity,
   Comment,
   CommentPage,
   SnapshotCommentsMode,
@@ -425,6 +426,7 @@ export class ApiClient {
       return { token: token as unknown as ApiToken, secret: String(secret ?? '') };
     },
     remove: (slug: string, id: ID) => this.del(`${this.w(slug)}/tokens/${id}`),
+    activity: (slug: string, id: ID) => this.get<TokenActivity>(`${this.w(slug)}/tokens/${id}/activity`),
   };
 
   /**

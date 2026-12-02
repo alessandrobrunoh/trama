@@ -50,6 +50,7 @@ import type {
   ActorType,
   Agent,
   ApiToken,
+  TokenActivity,
   Artifact,
   AttentionItem,
   AttentionKind,
@@ -1517,6 +1518,18 @@ export class TramaStore {
     return this.write('create token', (s) => this.api.tokens.create(s, input), {
       onResult: (r) => this.upsert(this._tokens, r.token),
     });
+  }
+
+  /** A token's newest requests and daily writes; `undefined` (with a toast) when it fails. */
+  async tokenActivity(id: ID): Promise<TokenActivity | undefined> {
+    const slug = this.slug();
+    if (!slug) return undefined;
+    try {
+      return await this.api.tokens.activity(slug, id);
+    } catch (e) {
+      this.notifier.error('Could not load token activity', { description: ApiError.from(e).message });
+      return undefined;
+    }
   }
 
   async deleteToken(id: ID): Promise<boolean> {

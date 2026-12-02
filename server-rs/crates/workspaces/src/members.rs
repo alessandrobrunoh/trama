@@ -4,7 +4,7 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use trama_auth::tokens::ApiTokenView;
+use trama_auth::tokens::{ApiTokenView, TokenActivity, TokenRequestView, TokenUsageDay};
 use trama_auth::{Auth, Ctx, Gate, Routes};
 use trama_contracts::common::ASSISTANT_TOKEN_NAME;
 use trama_contracts::identity::Agent;
@@ -36,7 +36,8 @@ const TOKENS: Gate = Gate::authenticated().no_guests();
         remove_agent,
         list_tokens,
         create_token,
-        remove_token
+        remove_token,
+        token_activity
     ),
     components(schemas(
         AddMemberBody,
@@ -47,7 +48,10 @@ const TOKENS: Gate = Gate::authenticated().no_guests();
         Agent,
         CreateTokenBody,
         TokenCreated,
-        ApiTokenView
+        ApiTokenView,
+        TokenActivity,
+        TokenRequestView,
+        TokenUsageDay
     ))
 )]
 pub(crate) struct MembersDoc;
@@ -78,6 +82,7 @@ pub(crate) fn routes() -> Routes {
         .get("/w/{slug}/tokens", TOKENS, list_tokens)
         .post("/w/{slug}/tokens", TOKENS.require_user().can(Capability::ManageTokens), create_token)
         .delete("/w/{slug}/tokens/{id}", TOKENS, remove_token)
+        .get("/w/{slug}/tokens/{id}/activity", TOKENS, token_activity)
 }
 
 // ───────────────────────────── members ─────────────────────────────
@@ -374,4 +379,29 @@ async fn remove_token(
         if ctx.has_admin_power() { None } else { Some(ctx.user_id.as_deref().unwrap_or("-")) };
     service::remove_token(&state.db, &ctx.workspace.id, &id, only).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A token's newest requests (refusals included) and its daily writes over the last 30 days.
+/// Admins see any token's; others only their own.
+#[utoipa::path(
+    get,
+    path = "/api/w/{slug}/tokens/{id}/activity",
+    tag = "workspaces",
+    params(
+        ("slug" = String, Path, description = "Workspace slug"),
+        ("id" = String, Path, description = "Token id"),
+    ),
+    responses(
+        (status = 200, description = "Newest requests first, usage oldest day first", body = TokenActivity),
+        (status = 404, description = "Unknown token"),
+    )
+)]
+async fn token_activity(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path((_slug, id)): Path<(String, String)>,
+) -> Result<Json<TokenActivity>, AppError> {
+    let only =
+        if ctx.has_admin_power() { None } else { Some(ctx.user_id.as_deref().unwrap_or("-")) };
+    Ok(Json(service::token_activity(&state.db, &ctx.workspace.id, &id, only).await?))
 }
