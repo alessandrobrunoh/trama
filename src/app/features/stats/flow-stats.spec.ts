@@ -216,6 +216,7 @@ describe('open work', () => {
       issue('a', { status: 'todo', estimate: 2 }),
       issue('b', { status: 'todo', estimate: 3 }),
       issue('c', { status: 'in_progress' }),
+      issue('f', { status: 'waiting_input', estimate: 1 }),
       done('d', 1),
       issue('e', { status: 'canceled' }),
     ];
@@ -223,6 +224,7 @@ describe('open work', () => {
       ['backlog', 0, 0],
       ['todo', 2, 5],
       ['in_progress', 1, 0],
+      ['waiting_input', 1, 1],
       ['in_review', 0, 0],
     ]);
   });

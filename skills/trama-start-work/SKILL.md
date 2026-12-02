@@ -31,7 +31,7 @@ A task links one thread. If it is linked to another one (409 `thread_already_lin
 
 ## 3. Mark the start
 
-CLI `trama status <ID> in-progress`; MCP `start_work {key}` (it loads the context and sets the task `in_progress`; completed and canceled tasks are left unchanged). Status labels can differ by workspace, so report the returned label instead of assuming `backlog` or `draft`. Pass `plan` only to leave a one or two sentence comment for people. Respect the task's state: do not overwrite a person's assignment or status, and read recent comments for instructions or open questions before coding. In progress is the only status you set.
+CLI `trama status <ID> in-progress`; MCP `start_work {key}` (it loads the context and sets the task `in_progress`; completed and canceled tasks are left unchanged). Status labels can differ by workspace, so report the returned label instead of assuming `backlog` or `draft`. Pass `plan` only to leave a one or two sentence comment for people. Respect the task's state: do not overwrite a person's assignment or status, and read recent comments for instructions or open questions before coding. In progress is the only status you set, apart from waiting input while you wait for a person's answer.
 
 Immediately after the task enters `in_progress`, check the signed-in user's timer and start this task's timer if none is running. If this task already has the running timer, leave it alone. If another task is timed, ask before switching because starting a new timer can stop the current one. If the credential cannot use the timer route, report that a user-authenticated token is needed.
 

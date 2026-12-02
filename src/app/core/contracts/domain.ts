@@ -881,10 +881,18 @@ export function uniqueProjectKey(name: string, usedKeys: Iterable<string>): stri
 }
 
 /**
- * Tracker status. `backlog` is unscheduled demand.
+ * Tracker status. `backlog` is unscheduled demand. `waiting_input` is started work blocked on a
+ * person's answer; `in_review` is work waiting for its code review.
  */
 export type IssueStatus =
-  'draft' | 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled';
+  | 'draft'
+  | 'backlog'
+  | 'todo'
+  | 'in_progress'
+  | 'waiting_input'
+  | 'in_review'
+  | 'done'
+  | 'canceled';
 export type IssueSource = 'manual' | 'github' | 'gitlab' | 'linear' | 'email' | 'api' | 'agent';
 
 /**
@@ -917,7 +925,7 @@ export interface Issue {
   estimate?: number;
   /** When the task should be done (a calendar day, stored as midnight UTC). Drives "Up next" and due chips. */
   dueDate?: ISODate;
-  /** First time the status entered in_progress / in_review. Kept when moved back. */
+  /** First time the status entered a started type (in_progress / waiting_input / in_review). Kept when moved back. */
   startedAt?: ISODate;
   /** Set when the status becomes done or canceled; cleared on reopen. */
   completedAt?: ISODate;
@@ -2535,26 +2543,30 @@ interface StatusSeed<T extends string> {
   color: string;
 }
 
-// v3 palette (docs/designs, "UI Kit · Foundations"): todo gray · in progress yellow · in review blue · done green.
+// v3 palette (docs/designs, "UI Kit · Foundations"): todo gray · in progress yellow · waiting input orange ·
+// in review blue · done green.
 const NEUTRAL = '#8c9096';
 const SLATE = '#8c9096';
 const FAINT = '#5e6269';
 const DIM = '#3a3e45';
 const BLUE = '#5274e0';
 const AMBER = '#e2a93b';
+const ORANGE = '#e07a45';
 const RED = '#cc4b30';
 const GREEN = '#6fae73';
 
 /**
- * Default workflow of a new workspace: Backlog → Planning → In Progress → In Review / Waiting Input → Merged.
+ * Default workflow of a new workspace: Backlog → Planning → In Progress → Waiting Input → In Review → Merged.
  * Ids stay the semantic type so rows that store the enum keep resolving. Canceled stays because duplicates and
  * "not planned" imports need a canceled type; `draft` is still a valid type (see STATUS_TYPES) but is not seeded.
+ * The order is the workflow order: a stored catalog missing a type gets its seed back at this position.
  */
 const ISSUE_STATUS_SEEDS: readonly StatusSeed<IssueStatus>[] = [
   { type: 'backlog', name: 'Backlog', icon: 'circle-dashed', color: FAINT },
   { type: 'todo', name: 'Planning', icon: 'circle', color: SLATE },
   { type: 'in_progress', name: 'In Progress', icon: 'circle-dot', color: AMBER },
-  { type: 'in_review', name: 'In Review / Waiting Input', icon: 'circle-ellipsis', color: BLUE },
+  { type: 'waiting_input', name: 'Waiting Input', icon: 'circle-pause', color: ORANGE },
+  { type: 'in_review', name: 'In Review', icon: 'circle-ellipsis', color: BLUE },
   { type: 'done', name: 'Merged', icon: 'circle-check', color: GREEN },
   { type: 'canceled', name: 'Canceled', icon: 'circle-x', color: DIM },
 ];
@@ -2628,8 +2640,17 @@ function normalizeStatusEntries<T extends string>(
     seen.add(item.id);
     entries.push({ id: item.id, name, icon: item.icon, color: item.color.toLowerCase(), type: item.type as T });
   }
-  for (const seed of defaults) {
-    if (!entries.some((entry) => entry.type === seed.type)) entries.push({ ...seed });
+  // A type the stored catalog lacks (one added after the workspace saved it) goes back after the last entry
+  // of an earlier type, so it lands in workflow order instead of at the end.
+  const order = defaults.map((entry) => entry.type as string);
+  for (const [index, seed] of defaults.entries()) {
+    if (entries.some((entry) => entry.type === seed.type)) continue;
+    const earlier = new Set(order.slice(0, index));
+    let at = 0;
+    entries.forEach((entry, i) => {
+      if (earlier.has(entry.type)) at = i + 1;
+    });
+    entries.splice(at, 0, { ...seed });
   }
   return entries;
 }

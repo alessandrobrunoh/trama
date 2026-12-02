@@ -921,9 +921,10 @@ html[data-keyboard='open'] .mobile-fab {
    neutral = not started / inactive · blue = active · amber = waiting on a human ·
    violet = under review · red = broken · teal = ready · green = done. */
 :root {
-  /* Task lifecycle (v3): todo / backlog gray · in progress yellow · in review blue · done green */
+  /* Task lifecycle (v3): todo / backlog gray · in progress yellow · waiting input orange · in review blue · done green */
   --status-todo: var(--tone-neutral);
   --status-in-progress: var(--tone-amber);
+  --status-waiting-input: var(--tone-orange);
   --status-review: var(--tone-blue);
   --status-done: var(--tone-green);
   --status-draft: var(--tone-neutral);
@@ -1035,6 +1036,7 @@ html[data-keyboard='open'] .mobile-fab {
 
   --color-status-todo: var(--status-todo);
   --color-status-in-progress: var(--status-in-progress);
+  --color-status-waiting-input: var(--status-waiting-input);
   --color-status-review: var(--status-review);
   --color-status-done: var(--status-done);
   --color-status-draft: var(--status-draft);

@@ -48,17 +48,20 @@ pub fn map_linear_priority(value: Option<i64>) -> Priority {
     }
 }
 
-static IN_REVIEW: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?i)review|qa\b|verif|testing|waiting|blocked|needs? (?:input|info)"));
+static IN_REVIEW: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)review|qa\b|verif|testing"));
+static WAITING_INPUT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)waiting|blocked|on hold|needs? (?:input|info)"));
 
 /// Linear states are grouped by `type`: triage and backlog wait (backlog), unstarted is todo,
-/// started is in progress (or in review when the team named the column that way), completed is
-/// done and canceled is canceled.
+/// started is in progress (or in review / waiting input when the team named the column that
+/// way; review wins, so "Waiting for review" is in review), completed is done and canceled is
+/// canceled.
 #[must_use]
 pub fn map_linear_state_type(kind: &str, name: &str) -> IssueStatus {
     match kind {
         "unstarted" => IssueStatus::Todo,
         "started" if IN_REVIEW.is_match(name) => IssueStatus::InReview,
+        "started" if WAITING_INPUT.is_match(name) => IssueStatus::WaitingInput,
         "started" => IssueStatus::InProgress,
         "completed" => IssueStatus::Done,
         "canceled" => IssueStatus::Canceled,
@@ -707,7 +710,10 @@ pub fn to_new_issue(
     let priority =
         ext.priority.or_else(|| priority_from_labels(&label_names)).unwrap_or(Priority::None);
     let finished = matches!(status, IssueStatus::Done | IssueStatus::Canceled);
-    let started = matches!(status, IssueStatus::InProgress | IssueStatus::InReview);
+    let started = matches!(
+        status,
+        IssueStatus::InProgress | IssueStatus::WaitingInput | IssueStatus::InReview
+    );
     let estimate = ext.estimate.filter(|e| e.is_finite() && *e >= 0.0).map(|e| e.min(1000.0));
     let title = js::truncate(js::trim(&ext.title), MAX_TITLE);
     let title = if title.is_empty() { ext.key.clone() } else { title.to_owned() };
@@ -857,6 +863,9 @@ mod tests {
         assert_eq!(map_linear_state_type("unstarted", "Todo"), IssueStatus::Todo);
         assert_eq!(map_linear_state_type("started", "In Review"), IssueStatus::InReview);
         assert_eq!(map_linear_state_type("started", "QA"), IssueStatus::InReview);
+        assert_eq!(map_linear_state_type("started", "Waiting for review"), IssueStatus::InReview);
+        assert_eq!(map_linear_state_type("started", "Blocked"), IssueStatus::WaitingInput);
+        assert_eq!(map_linear_state_type("started", "Needs info"), IssueStatus::WaitingInput);
         assert_eq!(map_linear_state_type("started", "In Progress"), IssueStatus::InProgress);
         assert_eq!(map_linear_state_type("completed", "Done"), IssueStatus::Done);
         assert_eq!(map_linear_state_type("weird", ""), IssueStatus::Backlog);

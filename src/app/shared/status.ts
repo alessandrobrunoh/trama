@@ -52,6 +52,10 @@ const TONE = {
   neutral: { text: 'text-status-draft', pill: 'bg-status-draft/10 border-status-draft/25' },
   planned: { text: 'text-status-todo', pill: 'bg-status-todo/10 border-status-todo/25' },
   active: { text: 'text-status-in-progress', pill: 'bg-status-in-progress/10 border-status-in-progress/25' },
+  waiting: {
+    text: 'text-status-waiting-input',
+    pill: 'bg-status-waiting-input/10 border-status-waiting-input/25',
+  },
   input: {
     text: 'text-status-proposed',
     pill: 'bg-status-proposed/10 border-status-proposed/25',
@@ -81,6 +85,7 @@ export const STATUS_VISUALS: Record<AnyStatus, StatusVisual> = {
   backlog: v('Backlog', 'neutral', { kind: 'dashed' }),
   todo: v('Todo', 'planned', icon(LucideCircle)),
   in_progress: v('In progress', 'active', { kind: 'pie', fraction: 0.5 }),
+  waiting_input: v('Waiting input', 'waiting', { kind: 'pie', fraction: 0.5 }),
   in_review: v('In review', 'review', { kind: 'pie', fraction: 0.75 }),
   done: v('Done', 'done', icon(LucideCircleCheck)),
   canceled: v('Canceled', 'neutral', icon(LucideCircleX)),
@@ -106,7 +111,7 @@ export function statusLabel(status: AnyStatus): string {
 /** Which glyph family to draw. Issues use circles; other resources use their catalog icon. */
 export type StatusEntity = 'auto' | 'issue' | 'project' | 'other';
 
-const ISSUE_ONLY = new Set<string>(['backlog', 'todo', 'in_progress', 'done']);
+const ISSUE_ONLY = new Set<string>(['backlog', 'todo', 'in_progress', 'waiting_input', 'done']);
 
 type Shape = 'circle' | 'icon';
 /** Issue glyph (circle) details. */
@@ -118,6 +123,7 @@ const CIRCLE: Record<
   backlog: { fill: 0, dashed: true },
   todo: { fill: 0 },
   in_progress: { fill: 0.5 },
+  waiting_input: { fill: 0.5 },
   in_review: { fill: 0.75 },
   done: { fill: 1, mark: 'check', solid: true },
   canceled: { fill: 1, mark: 'x', solid: true },

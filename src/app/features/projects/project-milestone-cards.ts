@@ -58,6 +58,7 @@ interface Card {
 const BUCKET: Record<string, Bucket | undefined> = {
   done: 'done',
   in_review: 'review',
+  waiting_input: 'progress',
   in_progress: 'progress',
   todo: 'todo',
   backlog: 'todo',
@@ -75,7 +76,7 @@ const SEGMENT_META: readonly { key: Bucket; label: string; cls: string }[] = [
 const BUCKET_STATUS: Record<Bucket, readonly string[]> = {
   done: ['done'],
   review: ['in_review'],
-  progress: ['in_progress'],
+  progress: ['in_progress', 'waiting_input'],
   todo: ['draft', 'backlog', 'todo'],
 };
 

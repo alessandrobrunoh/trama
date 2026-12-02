@@ -259,7 +259,8 @@ export function taskEntry(issue: Issue, ctx: InboxContext): InboxEntry {
   const at = ctx.activityAt(issue);
   const idle = groupOf(issue, ctx) === 'idle';
   const days = Math.max(1, Math.floor((ctx.now - at) / DAY));
-  const state = issue.status === 'in_review' ? 'In review' : 'In progress';
+  const state =
+    issue.status === 'in_review' ? 'In review' : issue.status === 'waiting_input' ? 'Waiting input' : 'In progress';
   // The task is the subject here, so its title leads; the reason sits next to the key.
   return {
     id: `task:${issue.id}`,
@@ -274,7 +275,13 @@ export function taskEntry(issue: Issue, ctx: InboxContext): InboxEntry {
     at: new Date(at).toISOString(),
     unread: false,
     icon: idle ? LucideTriangleAlert : LucideCircleDot,
-    iconColor: idle || issue.status !== 'in_review' ? 'text-yellow' : 'text-delta-line',
+    iconColor: idle
+      ? 'text-yellow'
+      : issue.status === 'in_review'
+        ? 'text-delta-line'
+        : issue.status === 'waiting_input'
+          ? 'text-status-waiting-input'
+          : 'text-yellow',
     status: issue.status,
     primary: idle ? { type: 'open', label: 'Open' } : { type: 'done', label: 'Mark done' },
     canSnooze: false,
@@ -356,7 +363,7 @@ export function buildInbox(input: InboxInput, ctx: InboxContext): InboxSection[]
   const progress: InboxEntry[] = [];
   const stale: InboxEntry[] = [];
   for (const issue of input.mine) {
-    if (issue.status !== 'in_progress' && issue.status !== 'in_review') continue;
+    if (!['in_progress', 'waiting_input', 'in_review'].includes(issue.status)) continue;
     if (needing.has(issue.id)) continue;
     const e = taskEntry(issue, ctx);
     (e.section === 'stale' ? stale : progress).push(e);

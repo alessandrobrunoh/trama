@@ -35,7 +35,7 @@ Invoke `/trama TRM-128` (or name a task key). The agent reads the task and its p
 (one thread per task; if it is taken, it asks and creates a linked subtask), sets the task in progress, syncs the
 record after every turn that edits files, attaches the PR with `sync --pr`, and checks `decisions --path` before
 touching a file. Active time arrives as a suggestion a person accepts. **People own the status**: the agent only
-ever sets in progress, never in review or done. The current thread is `DELTA_THREAD_URL`; when it is unset the
+ever sets in progress, or waiting input while it waits for a person's answer, never in review or done. The current thread is `DELTA_THREAD_URL`; when it is unset the
 agent asks for the link.
 
 Connect the MCP server too (the skills assume its tools exist). Use the deployed tool catalog and `list_capabilities` + `run_tool` to discover the current operations and exact arguments; see [Tool profiles](../mcp/README.md#tool-profiles):

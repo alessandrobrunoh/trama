@@ -234,6 +234,7 @@
             "backlog",
             "todo",
             "in_progress",
+            "waiting_input",
             "in_review",
             "done",
             "canceled"
@@ -300,7 +301,7 @@
     "name": "update_task",
     "summary": "Change a task's status, priority, assignee, labels, parent, duplicate marker…",
     "kind": "catalog",
-    "description": "Update one task: status, priority, assignee, labels, estimate (points; null clears), title/body, project, milestoneIds, threadUrl (null unlinks; link with link_thread), parentId (moves it under another task as a subtask, or null for a root task), kind (classification only; it does not change the key), duplicateOfId (marks a duplicate of another task). Changing project re-keys the task and keeps its old key as an alias. Sub-tasks keep independent statuses and can be nested. There is no team. null clears an optional field. People own the status: an agent only sets in_progress. Several tasks at once: triage_tasks. Example: {\"idOrKey\":\"CORA-142\",\"status\":\"in_progress\"}."
+    "description": "Update one task: status, priority, assignee, labels, estimate (points; null clears), title/body, project, milestoneIds, threadUrl (null unlinks; link with link_thread), parentId (moves it under another task as a subtask, or null for a root task), kind (classification only; it does not change the key), duplicateOfId (marks a duplicate of another task). Changing project re-keys the task and keeps its old key as an alias. Sub-tasks keep independent statuses and can be nested. There is no team. null clears an optional field. People own the status: an agent only sets in_progress, or waiting_input while it waits for a person's answer. Several tasks at once: triage_tasks. Example: {\"idOrKey\":\"CORA-142\",\"status\":\"in_progress\"}."
   },
   {
     "name": "start_work",
@@ -438,11 +439,12 @@
             "backlog",
             "todo",
             "in_progress",
+            "waiting_input",
             "in_review",
             "done",
             "canceled"
           ],
-          "description": "New status of the task. in_review while its PR is open; done only once merged."
+          "description": "New status of the task. waiting_input while it waits for a person's answer; in_review while its PR is open; done only once merged."
         },
         "comment": {
           "type": "string",
@@ -865,6 +867,7 @@
                   "backlog",
                   "todo",
                   "in_progress",
+                  "waiting_input",
                   "in_review",
                   "done",
                   "canceled"

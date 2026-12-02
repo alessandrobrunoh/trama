@@ -909,7 +909,7 @@ export class IssueBoard {
   /** The bar colours, named after the workspace's own statuses. */
   protected readonly legend = computed(() => {
     const statuses = this.store.settings().statuses.issue;
-    return (['todo', 'in_progress', 'in_review', 'done'] as const).map((type) => {
+    return (['todo', 'in_progress', 'waiting_input', 'in_review', 'done'] as const).map((type) => {
       const entry = resolveStatusEntry(statuses, type);
       const color = entry?.color ?? STATUS_TONE[type];
       return { label: entry?.name ?? type, color, fill: mix(color, 33) };

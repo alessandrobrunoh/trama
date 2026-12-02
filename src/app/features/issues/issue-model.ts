@@ -89,7 +89,7 @@ export function subtaskStatus(
   entries: readonly StatusEntry<IssueStatus>[] | null | undefined,
 ): string {
   const type = statusTypeOf(entries ?? defaultStatusCatalog().issue, parent.status);
-  return type === 'done' || type === 'canceled' || type === 'in_review'
+  return type === 'done' || type === 'canceled' || type === 'in_review' || type === 'waiting_input'
     ? quietToggleStatus(entries, true)
     : parent.status;
 }
@@ -174,8 +174,8 @@ export const ISSUE_TABS: {
   {
     id: 'active',
     label: 'Active',
-    statuses: ['todo', 'in_progress', 'in_review'],
-    hint: 'Planning, in progress and in review',
+    statuses: ['todo', 'in_progress', 'waiting_input', 'in_review'],
+    hint: 'Planning, in progress, waiting input and in review',
   },
   { id: 'backlog', label: 'Backlog', statuses: ['backlog'], hint: 'Unscheduled demand' },
   { id: 'done', label: 'Merged', statuses: ['done', 'canceled'], hint: 'Merged and canceled' },

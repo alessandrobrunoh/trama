@@ -640,7 +640,7 @@ pub fn pull_request_url(spec: &str, project_repository: Option<&str>) -> Result<
 }
 
 /// The wire statuses of a task.
-pub const STATUS_TYPES: &[&str] = &["draft", "backlog", "todo", "in_progress", "in_review", "done", "canceled"];
+pub const STATUS_TYPES: &[&str] = &["draft", "backlog", "todo", "in_progress", "waiting_input", "in_review", "done", "canceled"];
 
 /// `In Progress`, `in-progress` and `in progress` all become `in_progress`.
 fn status_key(raw: &str) -> String {
@@ -1042,7 +1042,8 @@ mod tests {
         let catalog = vec![
             json!({ "id": "backlog", "name": "Backlog", "type": "backlog" }),
             json!({ "id": "todo", "name": "Planning", "type": "todo" }),
-            json!({ "id": "in_review", "name": "In Review / Waiting Input", "type": "in_review" }),
+            json!({ "id": "waiting_input", "name": "Waiting Input", "type": "waiting_input" }),
+            json!({ "id": "in_review", "name": "In Review", "type": "in_review" }),
             json!({ "id": "done", "name": "Merged", "type": "done" }),
             json!({ "id": "st_blocked", "name": "Blocked by legal", "type": "in_progress" }),
         ];
@@ -1054,7 +1055,9 @@ mod tests {
         assert_eq!(s("Merged").as_deref(), Some("done"));
         assert_eq!(s("st_blocked").as_deref(), Some("in_progress"));
         assert_eq!(s("blocked").as_deref(), Some("in_progress"), "a unique name prefix");
-        assert_eq!(s("waiting"), None);
+        assert_eq!(s("waiting input").as_deref(), Some("waiting_input"));
+        assert_eq!(s("waiting").as_deref(), Some("waiting_input"), "a unique name prefix");
+        assert_eq!(s("review"), None);
         assert_eq!(s(""), None);
         assert_eq!(status_type("done", &[]).as_deref(), Some("done"), "the wire names need no catalog");
         assert_eq!(humanize_status("in_progress"), "In progress");

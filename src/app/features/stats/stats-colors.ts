@@ -7,6 +7,7 @@ export const ISSUE_COLOR: Record<IssueStatus, string> = {
   backlog: 'var(--status-draft)',
   todo: 'var(--status-planned)',
   in_progress: 'var(--status-working)',
+  waiting_input: 'var(--status-waiting-input)',
   in_review: 'var(--status-in-review)',
   done: 'var(--status-shipped)',
   canceled: 'var(--status-canceled)',
