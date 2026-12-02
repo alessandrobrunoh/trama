@@ -89,6 +89,20 @@ const impactText = (u: LabelUsage): string => describeUsage(u, 'nothing yet').re
       <app-readonly-note class="mb-0!">Only admins can rename, recolor, merge, archive or delete labels. You can still add a label from any label picker.</app-readonly-note>
     }
 
+    <app-settings-card>
+      <app-card-row
+        label="Require a label"
+        description="New tasks need at least one task label, from the app, the CLI and agents alike. Existing tasks keep working; their last label just cannot be removed."
+      >
+        <app-switch
+          aria-label="Require a label"
+          [checked]="requireLabel()"
+          [disabled]="!catalog.canManage() || savingRule()"
+          (checkedChange)="setRequireLabel($event)"
+        />
+      </app-card-row>
+    </app-settings-card>
+
     <div class="flex flex-wrap items-center gap-2">
       <div
         class="bg-background border-border focus-within:border-primary flex w-full min-w-0 items-center gap-2 border px-[9px] py-1.5 sm:w-[260px]"
@@ -345,6 +359,17 @@ export class LabelsSection {
   protected readonly store = inject(TramaStore);
   protected readonly catalog = inject(LabelCatalog);
   private readonly notify = inject(Notifier);
+
+  protected readonly savingRule = signal(false);
+  protected readonly requireLabel = computed(() => this.store.settings().requireLabel === true);
+
+  protected async setRequireLabel(on: boolean): Promise<void> {
+    if (!this.catalog.canManage() || this.savingRule() || on === this.requireLabel()) return;
+    this.savingRule.set(true);
+    const ok = await this.store.updateSettings({ requireLabel: on });
+    this.savingRule.set(false);
+    if (ok) this.notify.success(on ? 'New tasks need a label' : 'Labels are optional again');
+  }
 
   protected readonly query = signal('');
   protected readonly scopeFilter = signal<'all' | ActiveLabelScope>('all');
