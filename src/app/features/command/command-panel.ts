@@ -30,8 +30,7 @@ import {
 } from '@lucide/angular';
 import { BrnCommand, BrnCommandInput } from '@spartan-ng/brain/command';
 import { HlmCommandImports } from '@spartan-ng/helm/command';
-import type { IssueStatus, SharedProject } from '../../core/contracts/domain';
-import { ISSUE_STATUSES, ISSUE_STATUS_META } from '../../core/meta';
+import type { SharedProject } from '../../core/contracts/domain';
 import { FavoritesStore } from '../../core/stores/favorites.store';
 import { SharedProjectsStore } from '../../core/stores/shared-projects.store';
 import { TramaStore } from '../../core/stores/trama.store';
@@ -398,16 +397,17 @@ export class CommandPanel {
   protected readonly statusCommands = computed<Cmd[]>(() => {
     const issue = this.context();
     if (!issue) return [];
-    return ISSUE_STATUSES.map((s: IssueStatus) => ({
-      id: 'st:' + s,
-      label: ISSUE_STATUS_META[s].label,
+    // The workspace's statuses, custom ones included, in its order.
+    return this.store.settings().statuses.issue.map((entry) => ({
+      id: 'st:' + entry.id,
+      label: entry.name,
       icon: LucideCircleDot,
-      status: s as AnyStatus,
+      status: entry.id as AnyStatus,
       entity: 'issue' as StatusEntity,
       run: () => {
         // Close first: closing the palette also clears the confirmation setStatus may open.
         this.ui.closeModal();
-        this.issueActions.setStatus([issue.id], s);
+        this.issueActions.setStatus([issue.id], entry.id);
       },
     }));
   });

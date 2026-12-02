@@ -1,6 +1,8 @@
 //! The workspace status catalogs: `StatusesService` of
 //! `server/src/workspaces/statuses.service.ts`, behind `/api/w/{slug}/statuses`.
 
+use std::collections::HashSet;
+
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter};
 use serde_json::json;
 use trama_auth::WorkspaceContext;
@@ -120,13 +122,64 @@ pub async fn create(
             key.catalog_key()
         )));
     }
-    catalog.entries_mut(key).push(StatusEntry {
-        id: uid("st"),
-        name,
-        icon,
-        color,
-        kind: input.kind.clone(),
-    });
+    let at = insert_at(entries, &input.kind, &status_types(key));
+    catalog
+        .entries_mut(key)
+        .insert(at, StatusEntry { id: uid("st"), name, icon, color, kind: input.kind.clone() });
+    save(state, ctx, &catalog).await
+}
+
+/// Where a new status of `kind` goes: after the last status of its type, else after the last one
+/// of an earlier type in the flow, else first. Lists keep the order of the catalog, so a new
+/// status shows up beside the ones it behaves like rather than at the end.
+fn insert_at(entries: &[StatusEntry], kind: &str, flow: &[&str]) -> usize {
+    let rank = |k: &str| flow.iter().position(|t| *t == k).unwrap_or(usize::MAX);
+    let own = rank(kind);
+    entries
+        .iter()
+        .rposition(|e| e.kind == kind)
+        .or_else(|| entries.iter().rposition(|e| rank(&e.kind) < own))
+        .map_or(0, |i| i + 1)
+}
+
+/// Puts a catalog in the order of `ids`, which must name every status exactly once.
+/// Only the order changes: ids, names and types stay as they are.
+fn reordered(entries: &[StatusEntry], ids: &[String]) -> Result<Vec<StatusEntry>, AppError> {
+    let mut seen = HashSet::new();
+    let mut next = Vec::with_capacity(entries.len());
+    for id in ids {
+        if !seen.insert(id.as_str()) {
+            return Err(AppError::bad_request(format!("Status \"{id}\" is listed twice")));
+        }
+        next.push(entries.iter().find(|e| &e.id == id).ok_or_else(|| unknown(id))?.clone());
+    }
+    if next.len() != entries.len() {
+        return Err(AppError::conflict(
+            "List every status: the catalog changed since it was loaded",
+        ));
+    }
+    Ok(next)
+}
+
+/// Sets the order a catalog's statuses are listed in: board columns, menus, filters and groups
+/// (`reorder`). No record changes status and no status changes type.
+///
+/// # Errors
+///
+/// 400 for an unknown subject or status or a repeated id, 409 when `ids` leaves a status out.
+pub async fn reorder(
+    state: &AppState,
+    ctx: &WorkspaceContext,
+    subject_key: &str,
+    ids: &[String],
+) -> Result<workspaces::Model, AppError> {
+    let key = subject(subject_key)?;
+    let mut catalog = catalog_of(&ctx.workspace);
+    let next = reordered(catalog.entries(key), ids)?;
+    if next == catalog.entries(key) {
+        return Ok(ctx.workspace.clone());
+    }
+    *catalog.entries_mut(key) = next;
     save(state, ctx, &catalog).await
 }
 
@@ -266,6 +319,53 @@ mod tests {
             name(&"x".repeat(STATUS_NAME_MAX + 1), &entries, None).unwrap_err().status_code(),
             400
         );
+    }
+
+    fn ids(entries: &[StatusEntry]) -> Vec<&str> {
+        entries.iter().map(|e| e.id.as_str()).collect()
+    }
+
+    fn owned(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn reorder_moves_statuses_and_nothing_else() {
+        let entries = default_status_catalog().issue;
+        let order = ["todo", "backlog", "in_progress", "in_review", "done", "canceled"];
+        let next = reordered(&entries, &owned(&order)).unwrap();
+        assert_eq!(ids(&next), order);
+        for entry in &next {
+            assert_eq!(Some(entry), entries.iter().find(|e| e.id == entry.id));
+        }
+    }
+
+    #[test]
+    fn reorder_needs_every_status_once() {
+        let entries = default_status_catalog().issue;
+        let all = ids(&entries);
+        assert_eq!(reordered(&entries, &owned(&all[1..])).unwrap_err().status_code(), 409);
+        let mut twice = owned(&all);
+        twice[1] = twice[0].clone();
+        assert_eq!(reordered(&entries, &twice).unwrap_err().status_code(), 400);
+        let mut stranger = owned(&all);
+        stranger.push("st_nope".to_owned());
+        assert_eq!(reordered(&entries, &stranger).unwrap_err().status_code(), 400);
+    }
+
+    #[test]
+    fn new_statuses_land_beside_their_type() {
+        let entries = default_status_catalog().issue;
+        let flow = status_types(StatusSubject::Issue);
+        // after the seeded `todo`, before `in_progress`
+        assert_eq!(insert_at(&entries, "todo", &flow), 2);
+        assert_eq!(insert_at(&entries, "canceled", &flow), entries.len());
+        // `draft` is not seeded and comes first in the flow
+        assert_eq!(insert_at(&entries, "draft", &flow), 0);
+        // a type with no status yet follows the last earlier type, wherever it was moved
+        let moved: Vec<StatusEntry> =
+            entries.iter().filter(|e| e.kind != "in_review").cloned().collect();
+        assert_eq!(insert_at(&moved, "in_review", &flow), 3);
     }
 
     #[test]
