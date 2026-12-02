@@ -129,7 +129,7 @@ async fn load_issues(
         r#"SELECT i.id, i.key, i.title, i.status, i."projectId", i."assigneeId",
                   i."createdAt", i."updatedAt", i."startedAt", i."completedAt"
              FROM issues i WHERE i."workspaceId" = $1 {project_filter}
-              AND (i.status IN ('backlog','todo','in_progress','in_review') OR i."completedAt" >= ${})
+              AND (i.status IN ('backlog','todo','in_progress','waiting_input','in_review') OR i."completedAt" >= ${})
             ORDER BY i."createdAt", i.id"#,
         values.len()
     );
@@ -194,7 +194,7 @@ async fn load_milestones(
     let rows = db
         .query_all_raw(statement(
             r#"SELECT m.id, m.name, m."projectId", m."targetDate", p.status AS "projectStatus",
-                      count(i.id) FILTER (WHERE i.status IN ('backlog','todo','in_progress','in_review'))::int AS "openIssues"
+                      count(i.id) FILTER (WHERE i.status IN ('backlog','todo','in_progress','waiting_input','in_review'))::int AS "openIssues"
                  FROM milestones m JOIN projects p ON p.id = m."projectId"
                  LEFT JOIN issues i ON i."workspaceId" = m."workspaceId" AND i."milestoneIds" ? m.id
                 WHERE m."workspaceId" = $1 AND m."targetDate" < now()
@@ -299,7 +299,9 @@ async fn load_assignee_names(
 ) -> Result<HashMap<String, String>, AppError> {
     let assignees: HashSet<String> = issues
         .iter()
-        .filter(|issue| issue.status == "in_progress" || issue.status == "in_review")
+        .filter(|issue| {
+            matches!(issue.status.as_str(), "in_progress" | "waiting_input" | "in_review")
+        })
         .filter_map(|issue| issue.assignee_id.clone())
         .filter(|id| !id.is_empty())
         .collect();

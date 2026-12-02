@@ -26,6 +26,7 @@ import {
   type Issue,
 } from '../../core';
 import { PageChrome, TopBarActions, usePageCrumbs, type Crumb, type PageTitle } from '../../layout/page-chrome';
+import { PinButton } from '../../shared/pin-button';
 import { AgoPipe } from '../../shared/ago';
 import { CommentComposer } from '../../shared/comments';
 import { EmptyState } from '../../shared/empty-state';
@@ -57,11 +58,13 @@ import { TaskTimerPill } from './task-timer-pill';
     IssueCommandDialog,
     TaskInspector,
     TaskTimerPill,
+    PinButton,
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
     @if (issue(); as i) {
       <ng-template appTopBarActions>
+        <app-pin-button type="issue" [subjectId]="i.id" />
         <app-task-timer-pill [issueId]="i.id" [taskKey]="i.key" />
         <button hlmBtn variant="outline" type="button" (click)="share()">
           Share <app-kbd keys="shift+s" />

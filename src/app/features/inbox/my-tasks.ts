@@ -21,7 +21,7 @@ export interface TaskGroup {
 }
 
 const GROUPS: readonly Omit<TaskGroup, 'items'>[] = [
-  { id: 'in-progress', label: 'In progress', hint: 'Being worked on or in review', status: 'in_progress' },
+  { id: 'in-progress', label: 'In progress', hint: 'Being worked on, waiting for input or in review', status: 'in_progress' },
   { id: 'idle', label: 'Idle', hint: 'Started, but nothing has happened for a while', status: 'in_progress' },
   { id: 'up-next', label: 'Up next', hint: 'Todo, ready to pick up', status: 'todo' },
   { id: 'backlog', label: 'Backlog', hint: 'Not planned yet', status: 'backlog' },
@@ -46,6 +46,7 @@ export const isClosed = (i: Issue): boolean => i.status === 'done' || i.status =
 export function groupOf(issue: Issue, o: Pick<GroupOptions, 'now' | 'idleDays' | 'activityAt'>): TaskGroupId {
   switch (issue.status) {
     case 'in_progress':
+    case 'waiting_input':
     case 'in_review':
       return o.now - o.activityAt(issue) >= o.idleDays * DAY ? 'idle' : 'in-progress';
     case 'todo':

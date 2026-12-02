@@ -140,18 +140,26 @@ pub async fn login(m: &ArgMatches, ctx: &Ctx) -> Result<()> {
     {
         Some(u) => u,
         None => {
-            let default = previous_url
-                .clone()
-                .unwrap_or_else(|| config::DEFAULT_API_URL.to_string());
-            util::prompt("Trama URL (site or API)", Some(&default))?
+            let saved = previous_url.clone().or(match saved_url(&existing) {
+                SavedUrl::One(u) => Some(u),
+                _ => None,
+            });
+            match saved {
+                Some(u) if !util::interactive() => u,
+                saved => {
+                    let default = saved.unwrap_or_else(|| config::DEFAULT_API_URL.to_string());
+                    util::prompt("Trama URL (site or API)", Some(&default))?
+                }
+            }
         }
     };
     let url = normalize_api_url(&url_raw)?;
     check_transport(&url)?;
     let api = Api::new(&url, ctx.timeout)?;
 
+    let given = m.get_one::<String>("token").cloned();
     let with_token = m.get_flag("with-token");
-    let method = if with_token {
+    let method = if with_token || given.is_some() {
         Method3::Token
     } else if m.get_one::<String>("email").is_some() {
         Method3::Password
@@ -177,8 +185,13 @@ pub async fn login(m: &ArgMatches, ctx: &Ctx) -> Result<()> {
 
     let token = match method {
         Method3::Token => {
-            let key = if with_token {
-                first_line(&util::read_stdin()?)
+            let key = if let Some(key) = given {
+                key.trim().to_string()
+            } else if with_token {
+                util::read_tokens(false)?
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default()
             } else if let Some(k) = config::env("TRAMA_API_KEY").filter(|_| !util::interactive()) {
                 k
             } else {
@@ -609,31 +622,44 @@ async fn account_add(m: &ArgMatches, ctx: &Ctx) -> Result<()> {
         .get_one::<String>("name")
         .cloned()
         .or_else(|| config::env("TRAMA_ACCOUNT"));
-    let url_raw = ctx
+    let explicit = ctx
         .ov
         .api_url
         .clone()
-        .or_else(|| config::env("TRAMA_API_URL"))
-        .or_else(|| {
-            Config::load().ok().and_then(|c| {
-                c.default_name()
-                    .and_then(|n| c.profiles.get(&n).map(|p| p.url.clone()))
-            })
-        });
-    let url_raw = match url_raw {
+        .or_else(|| config::env("TRAMA_API_URL"));
+    let url_raw = match explicit {
         Some(u) => u,
-        None if util::interactive() => {
-            util::prompt("Trama URL (site or API)", Some(config::DEFAULT_API_URL))?
-        }
-        None => {
-            return Err(CliError::usage("no API URL").hint("Pass --api-url, or set TRAMA_API_URL."));
-        }
+        None => match saved_url(&Config::load()?) {
+            SavedUrl::One(u) => u,
+            SavedUrl::None if util::interactive() => {
+                util::prompt("Trama URL (site or API)", Some(config::DEFAULT_API_URL))?
+            }
+            SavedUrl::Several(urls) if util::interactive() => {
+                eprintln!("Saved profiles use several API URLs: {}", urls.join(", "));
+                util::prompt("Trama URL (site or API)", urls.first().map(String::as_str))?
+            }
+            SavedUrl::None => {
+                return Err(
+                    CliError::usage("no API URL").hint("Pass --api-url, or set TRAMA_API_URL.")
+                );
+            }
+            SavedUrl::Several(urls) => {
+                return Err(CliError::usage("no API URL: saved profiles use several")
+                    .hint(format!("Pass --api-url with one of: {}", urls.join(", "))));
+            }
+        },
     };
     let url = normalize_api_url(&url_raw)?;
     check_transport(&url)?;
     let api = Api::new(&url, ctx.timeout)?;
 
-    let tokens = if m.get_flag("with-token")
+    let given: Vec<String> = m
+        .get_many::<String>("token")
+        .map(|v| v.map(|t| t.trim().to_string()).collect())
+        .unwrap_or_default();
+    let tokens = if !given.is_empty() {
+        given
+    } else if m.get_flag("with-token")
         || config::env("TRAMA_API_KEY").is_some()
             && !util::interactive()
             && m.get_one::<String>("email").is_none()
@@ -706,19 +732,41 @@ async fn account_add(m: &ArgMatches, ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
-/// One token per non-empty line of stdin, or the single `TRAMA_API_KEY`.
+/// The API URL `account add` can reuse when none was given.
+#[derive(Debug, PartialEq)]
+enum SavedUrl {
+    None,
+    One(String),
+    Several(Vec<String>),
+}
+
+/// The default profile's URL, else the URL every saved profile shares. Profiles on different
+/// instances are listed instead of picking one at random.
+fn saved_url(cfg: &Config) -> SavedUrl {
+    if let Some(p) = cfg.default_name().and_then(|n| cfg.profiles.get(&n)) {
+        return SavedUrl::One(p.url.clone());
+    }
+    let urls: BTreeSet<String> = cfg.profiles.values().map(|p| p.url.clone()).collect();
+    let mut urls: Vec<String> = urls.into_iter().collect();
+    match urls.len() {
+        0 => SavedUrl::None,
+        1 => SavedUrl::One(urls.remove(0)),
+        _ => SavedUrl::Several(urls),
+    }
+}
+
+/// One token per non-empty line of stdin (asked for when stdin is a terminal), or the single
+/// `TRAMA_API_KEY`.
 fn pasted_tokens(from_stdin: bool) -> Result<Vec<String>> {
-    let text = if from_stdin {
-        util::read_stdin()?
+    let tokens: Vec<String> = if from_stdin {
+        util::read_tokens(true)?
     } else {
-        config::env("TRAMA_API_KEY").unwrap_or_default()
+        config::env("TRAMA_API_KEY")
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty())
+            .into_iter()
+            .collect()
     };
-    let tokens: Vec<String> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .map(str::to_string)
-        .collect();
     for token in &tokens {
         check_token_format(token)?;
     }
@@ -939,6 +987,38 @@ mod tests {
         assert!(s["token"].get("tokenHash").is_none());
         assert_eq!(s["token"]["prefix"], "nbl_3f9a");
         assert_eq!(id.token_id().as_deref(), Some("tok_1"));
+    }
+
+    #[test]
+    fn saved_url_reuses_the_default_or_the_one_shared_url() {
+        fn profile(url: &str) -> Profile {
+            Profile {
+                url: url.into(),
+                token: "trm_x".into(),
+                workspace: "w".into(),
+                workspace_name: String::new(),
+                saved_at: String::new(),
+                account: String::new(),
+            }
+        }
+        let mut cfg = Config::default();
+        assert_eq!(saved_url(&cfg), SavedUrl::None);
+
+        // No current profile, but every saved one points at the same instance.
+        cfg.profiles.insert("acme".into(), profile("https://a/api"));
+        cfg.profiles.insert("beta".into(), profile("https://a/api"));
+        assert_eq!(saved_url(&cfg), SavedUrl::One("https://a/api".into()));
+
+        cfg.profiles
+            .insert("gamma".into(), profile("https://b/api"));
+        assert_eq!(
+            saved_url(&cfg),
+            SavedUrl::Several(vec!["https://a/api".into(), "https://b/api".into()])
+        );
+
+        // A current profile settles it.
+        cfg.current = Some("gamma".into());
+        assert_eq!(saved_url(&cfg), SavedUrl::One("https://b/api".into()));
     }
 
     #[test]

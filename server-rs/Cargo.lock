@@ -3379,6 +3379,7 @@ dependencies = [
  "trama-migration",
  "trama-milestones",
  "trama-notifications",
+ "trama-oauth",
  "trama-outgoing-webhooks",
  "trama-projects",
  "trama-routing",
@@ -3815,6 +3816,36 @@ dependencies = [
  "trama-entities",
  "trama-events",
  "trama-migration",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "trama-oauth"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "http-body-util",
+ "percent-encoding",
+ "rand 0.9.5",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tokio",
+ "tower",
+ "tracing",
+ "trama-auth",
+ "trama-common",
+ "trama-contracts",
+ "trama-core",
+ "trama-entities",
+ "trama-migration",
+ "trama-workspaces",
  "url",
  "utoipa",
 ]

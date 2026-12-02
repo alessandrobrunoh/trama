@@ -19,6 +19,7 @@ import {
   type Priority,
   type UpdateIssueInput,
 } from '../../core';
+import { threadlessStarts } from './issue-model';
 
 /** What the keyboard / bulk command dialog edits. */
 export type IssuePromptField = 'status' | 'priority' | 'assignee' | 'project' | 'label' | 'duplicate' | 'estimate';
@@ -65,9 +66,23 @@ export class IssueActions {
 
   // ───────────────────────── properties ─────────────────────────
 
+  /** Starting a task that has no Delta thread linked asks for confirmation first; cancel changes nothing. */
   setStatus(ids: readonly string[], status: string): void {
-    const name = resolveStatusEntry(this.store.settings().statuses.issue, status)?.name ?? status;
-    this.patchMany(ids, (i) => (i.status === status ? null : { status }), `Status set to ${name}`);
+    const entries = this.store.settings().statuses.issue;
+    const name = resolveStatusEntry(entries, status)?.name ?? status;
+    const apply = () => this.patchMany(ids, (i) => (i.status === status ? null : { status }), `Status set to ${name}`);
+    const threadless = threadlessStarts(this.issues(ids), status, entries);
+    if (!threadless.length) return apply();
+    const one = threadless.length === 1 ? threadless[0] : null;
+    this.ui.setConfirmDelete({
+      title: one ? `Start ${one.key} without a Delta thread?` : `Start ${threadless.length} tasks without a Delta thread?`,
+      description: one
+        ? `No Delta thread is linked to ${one.key}, so the work done on it will not be recorded on the task.`
+        : `${threadless.length} of these tasks have no Delta thread linked, so the work done on them will not be recorded.`,
+      confirmLabel: `Move to ${name}`,
+      destructive: false,
+      onConfirm: apply,
+    });
   }
 
   setPriority(ids: readonly string[], priority: Priority): void {

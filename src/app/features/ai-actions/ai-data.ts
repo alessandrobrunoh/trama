@@ -125,7 +125,7 @@ export function digestData(store: TramaStore, info: MilestoneInfo): PromptDigest
 
   const atRisk: { rank: number; line: string }[] = [];
   for (const issue of issues) {
-    if (issue.status !== 'in_progress' && issue.status !== 'in_review') continue;
+    if (!['in_progress', 'waiting_input', 'in_review'].includes(issue.status)) continue;
     const age = ageDays(issue.updatedAt);
     if (age >= 10) atRisk.push({ rank: age, line: `${issue.key} ${oneLine(issue.title, 80)}: no update for ${age}d` });
   }
@@ -140,7 +140,7 @@ export function digestData(store: TramaStore, info: MilestoneInfo): PromptDigest
   }
 
   const waiting = issues
-    .filter((i) => i.status === 'todo' || i.status === 'in_progress' || i.status === 'in_review')
+    .filter((i) => ['todo', 'in_progress', 'waiting_input', 'in_review'].includes(i.status))
     .sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1))
     .slice(0, 5)
     .map((i) => `${i.key} ${oneLine(i.title, 80)}: ${ISSUE_STATUS_META[i.status].label.toLowerCase()}, untouched ${ageDays(i.updatedAt)}d`);

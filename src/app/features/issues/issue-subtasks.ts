@@ -15,6 +15,7 @@ import { LucideCornerDownRight, LucideDynamicIcon, LucidePlus } from '@lucide/an
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { TramaStore, type Issue } from '../../core';
+import { UiStore } from '../../core/stores/ui.store';
 import { ActorAvatar } from '../../shared/actor-avatar';
 import { V3Check, V3Thread } from '../../shared/v3';
 import { isClosedIssue, quietToggleStatus, subtaskStatus } from './issue-model';
@@ -167,6 +168,7 @@ import { buildRows, buildSubtree, percent, type SubtreeRow } from './task-subtre
 })
 export class IssueSubtasks {
   private readonly store = inject(TramaStore);
+  private readonly ui = inject(UiStore);
   private readonly router = inject(Router);
   private readonly children = inject(TaskChildren);
   private readonly actions = inject(IssueActions);
@@ -359,6 +361,20 @@ export class IssueSubtasks {
     const parentId = this.addingTo();
     const parent = parentId === this.issue().id ? this.issue() : this.store.issueById().get(parentId ?? '');
     if (!title || !parent || this.busy()) return;
+    const rules = this.store.taskRules();
+    if (rules.label || rules.estimate) {
+      // The workspace requires a label or an estimate: finish it in the create dialog, which asks for them.
+      this.ui.openCreate('issue', {
+        title,
+        kind: parent.kind,
+        parentId: parent.id,
+        projectId: parent.projectId,
+        status: subtaskStatus(parent, this.entries()),
+        labels: parent.labels ?? [],
+      });
+      this.close();
+      return;
+    }
     this.busy.set(true);
     try {
       const created = await this.store.createIssue({

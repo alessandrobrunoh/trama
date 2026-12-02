@@ -57,6 +57,7 @@ import { V3_FIELD, V3_TEXTAREA, V3DialogFoot, V3DialogHead, V3Field } from '../.
 import { Picker, type PickOption } from '../../shared/picker';
 import { AppSelect, FormRow, type Option } from './form-kit';
 import { EntityChip } from '../../shared/entity-chip';
+import { issueEstimateOptions } from '../issues/issue-model';
 
 type ComposerKind = 'issue';
 
@@ -227,9 +228,33 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined 
                       (valueChange)="projectId.set($event[0] ?? '')"
                     />
                   }
+                  <!-- shown only while the workspace requires them (Settings · Estimates) -->
+                  @if (rules().estimate) {
+                    <app-picker
+                      variant="pill"
+                      label="Estimate"
+                      [searchable]="false"
+                      [options]="estimatePickOptions()"
+                      [value]="opt(issueEstimate())"
+                      (valueChange)="issueEstimate.set($event[0] ?? '')"
+                    />
+                  }
+                  @if (rules().label) {
+                    <app-picker
+                      variant="pill"
+                      label="Labels"
+                      [multiple]="true"
+                      [options]="labelPickOptions()"
+                      [value]="labelIds()"
+                      (valueChange)="labelIds.set($event.slice(0, labelCatalog.maxPerRecord))"
+                    />
+                  }
                 }
               }
               </div>
+              @for (e of ruleErrors(); track e) {
+                <p class="text-red -mt-1.5 font-mono text-[10.5px]" role="alert">{{ e }}</p>
+              }
 
               @if (kind() === 'issue' && parentId()) {
                 <!-- Parent: the task this one hangs under -->
@@ -375,7 +400,21 @@ export class CreateDialog {
 
   private readonly titleEl = viewChild<ElementRef<HTMLInputElement>>('titleEl');
 
-  private readonly labelCatalog = inject(LabelCatalog);
+  protected readonly labelCatalog = inject(LabelCatalog);
+  /** What a new task must carry in this workspace; the API refuses the same. */
+  protected readonly rules = computed(() => this.store.taskRules());
+  protected readonly estimatePickOptions = computed(() =>
+    issueEstimateOptions(undefined, this.store.estimateScale()),
+  );
+  protected readonly labelPickOptions = computed<PickOption[]>(() => {
+    const { suggested, rest } = this.labelCatalog.arrange(new Set(this.labelIds()), false, 'issue');
+    return [...suggested, ...rest].map((label) => ({
+      value: label.id,
+      label: label.name,
+      kind: 'label' as const,
+      color: label.color,
+    }));
+  });
 
   protected readonly userIcon = LucideCircleUser;
   protected readonly projectIcon = LucideBox;
@@ -403,10 +442,10 @@ export class CreateDialog {
   // issue
   protected readonly issueStatus = signal<string>('backlog');
   protected readonly issueKind = signal<string>('bug');
-  /** Story points as a string ('' = none); carried from the opening context, not edited here. */
+  /** Story points as a string ('' = none); from the opening context, picked here only when required. */
   protected readonly issueEstimate = signal('');
   protected readonly assigneeId = signal('');
-  /** Workspace label ids; carried from the opening context, not edited here. */
+  /** Workspace label ids; from the opening context, picked here only when required. */
   protected readonly labelIds = signal<string[]>([]);
   protected readonly projectId = signal('');
   protected readonly projectKey = signal('');
@@ -637,8 +676,24 @@ export class CreateDialog {
     }
   }
 
+  /** The workspace's task rules a new task still misses (after the first submit). */
+  protected readonly ruleErrors = computed<string[]>(() => {
+    if (!this.submitted() || this.kind() !== 'issue') return [];
+    const rules = this.rules();
+    const out: string[] = [];
+    if (rules.estimate && this.issueEstimate() === '') out.push('This workspace needs an estimate on every task.');
+    if (rules.label && !this.labelIds().length) {
+      out.push(
+        this.labelPickOptions().length
+          ? 'This workspace needs at least one label on every task.'
+          : 'This workspace needs a label on every task, but there are no task labels yet. An admin can add them in Settings · Labels.',
+      );
+    }
+    return out;
+  });
+
   private valid(): boolean {
-    return (['title', 'key'] as const).every((f) => !this.err(f));
+    return (['title', 'key'] as const).every((f) => !this.err(f)) && !this.ruleErrors().length;
   }
 
   private focusTitle(delay = 0): void {

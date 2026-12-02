@@ -26,7 +26,7 @@ function redirectInbox(path: string, tab: string): Route {
  * `workspaceSlug = input<string>()`.
  *
  * Reserved top-level paths (cannot be workspace slugs): login, register, signup, invite, shared, blog, roadmap,
- * changelog, compare, why, brand, new-workspace, 404. (`my-tasks` is reserved too: it is a page under a
+ * changelog, compare, why, brand, new-workspace, oauth, 404. (`my-tasks` is reserved too: it is a page under a
  * workspace, and keeping it out of the slugs keeps links such as /my-tasks unambiguous.)
  */
 export const routes: Routes = [
@@ -101,6 +101,15 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () =>
       import('./features/auth/new-workspace-page').then((m) => m.NewWorkspacePage),
+  },
+  {
+    // OAuth authorization endpoint for MCP clients: consent screen, then back to the client.
+    // Signed out → /login?next=<this URL with its query>, which returns here after sign-in.
+    path: 'oauth/authorize',
+    title: 'Authorize · Trama',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/auth/oauth-consent-page').then((m) => m.OAuthConsentPage),
   },
   {
     path: '404',

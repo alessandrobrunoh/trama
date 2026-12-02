@@ -193,7 +193,7 @@
       "search",
       "create_task"
     ],
-    "description": "File one task after checking for duplicates. Tasks are the unit of work. Use parentId to create a sub-task; sub-tasks keep independent statuses and can be nested. There is no team. source defaults to agent. Labels are ids from get_workspace settings.labels, never names.",
+    "description": "File one task after checking for duplicates. Tasks are the unit of work. Use parentId to create a sub-task; sub-tasks keep independent statuses and can be nested. There is no team. source defaults to agent. Labels are ids from get_workspace settings.labels, never names. If get_workspace settings has requireLabel or requireEstimate true, send at least one label and/or an estimate on the workspace scale (settings.estimateScale; ignored when none), or the task is refused.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -234,6 +234,7 @@
             "backlog",
             "todo",
             "in_progress",
+            "waiting_input",
             "in_review",
             "done",
             "canceled"
@@ -256,11 +257,11 @@
           "items": {
             "type": "string"
           },
-          "description": "Workspace label ids."
+          "description": "Workspace label ids. At least one is required when settings.requireLabel is true."
         },
         "estimate": {
           "type": "number",
-          "description": "Only when the size is clear and the workspace uses estimates."
+          "description": "Points on the workspace scale. Required when settings.requireEstimate is true (and the scale is not none); otherwise only when the size is clear."
         },
         "externalUrl": {
           "type": "string"
@@ -300,7 +301,7 @@
     "name": "update_task",
     "summary": "Change a task's status, priority, assignee, labels, parent, duplicate marker…",
     "kind": "catalog",
-    "description": "Update one task: status, priority, assignee, labels, estimate (points; null clears), title/body, project, milestoneIds, threadUrl (null unlinks; link with link_thread), parentId (moves it under another task as a subtask, or null for a root task), kind (classification only; it does not change the key), duplicateOfId (marks a duplicate of another task). Changing project re-keys the task and keeps its old key as an alias. Sub-tasks keep independent statuses and can be nested. There is no team. null clears an optional field. People own the status: an agent only sets in_progress. Several tasks at once: triage_tasks. Example: {\"idOrKey\":\"CORA-142\",\"status\":\"in_progress\"}."
+    "description": "Update one task: status, priority, assignee, labels, estimate (points; null clears), title/body, project, milestoneIds, threadUrl (null unlinks; link with link_thread), parentId (moves it under another task as a subtask, or null for a root task), kind (classification only; it does not change the key), duplicateOfId (marks a duplicate of another task). Changing project re-keys the task and keeps its old key as an alias. Sub-tasks keep independent statuses and can be nested. There is no team. null clears an optional field. People own the status: an agent only sets in_progress, or waiting_input while it waits for a person's answer. Several tasks at once: triage_tasks. Example: {\"idOrKey\":\"CORA-142\",\"status\":\"in_progress\"}."
   },
   {
     "name": "start_work",
@@ -438,11 +439,12 @@
             "backlog",
             "todo",
             "in_progress",
+            "waiting_input",
             "in_review",
             "done",
             "canceled"
           ],
-          "description": "New status of the task. in_review while its PR is open; done only once merged."
+          "description": "New status of the task. waiting_input while it waits for a person's answer; in_review while its PR is open; done only once merged."
         },
         "comment": {
           "type": "string",
@@ -865,6 +867,7 @@
                   "backlog",
                   "todo",
                   "in_progress",
+                  "waiting_input",
                   "in_review",
                   "done",
                   "canceled"

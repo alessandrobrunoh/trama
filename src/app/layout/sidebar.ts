@@ -47,7 +47,9 @@ import { TimeEntriesStore } from '../core/stores/time-entries.store';
 import { TramaStore } from '../core/stores/trama.store';
 import { UiStore } from '../core/stores/ui.store';
 import { SessionStore } from '../core/session/session.store';
+import { FavoritesStore } from '../core/stores/favorites.store';
 import { ActorAvatar } from '../shared/actor-avatar';
+import { StatusIcon } from '../shared/status';
 import { TramaLogo } from '../shared/trama-logo';
 import { ProjectGlyph } from '../features/projects/project-glyph';
 import { SettingsSidebar } from '../features/settings/settings-sidebar';
@@ -65,7 +67,8 @@ import {
 
 /**
  * Sidebar content (App · 14 Sidebar): workspace row with the switcher and the collapse button, "Search or
- * jump…", Home / Inbox / Time / Ask, a WORKSPACE group (Tasks, Projects, Views), Shared with me, then the
+ * jump…", Home / Inbox / Time / Ask, the person's PINNED tasks and projects (only when something is pinned),
+ * a WORKSPACE group (Tasks, Projects, Views), Shared with me, then the
  * agent connector card and the user row (bell, settings gear). Mono uppercase section labels, 30px rows,
  * flat raised selected row.
  * Rendered inside <hlm-sidebar> by AppShell. On phones the shell shows <app-mobile-nav> instead.
@@ -86,6 +89,7 @@ import {
     HlmTooltip,
     ActorAvatar,
     ProjectGlyph,
+    StatusIcon,
     SettingsSidebar,
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
@@ -154,6 +158,59 @@ import {
             <ng-container *ngTemplateOutlet="navRow; context: { $implicit: item }" />
           }
         </ul>
+      }
+
+      <!-- PINNED: the person's own pins (tasks, projects, views), oldest first; the x unpins -->
+      @if (pinned().length) {
+        <div class="border-sidebar-border flex flex-col gap-px border-t px-2 pt-1 pb-1.5">
+          <div class="flex items-center px-2 pt-2.5 pb-1">
+            <button
+              type="button"
+              class="text-faint hover:text-muted-foreground focus-visible:ring-sidebar-ring flex flex-1 items-center text-start font-mono text-[10px] leading-[1.3] outline-hidden focus-visible:ring-2"
+              [attr.aria-expanded]="!ui.isFolded('pinned')"
+              (click)="ui.toggleFolded('pinned')"
+            >
+              PINNED
+            </button>
+          </div>
+          @if (!ui.isFolded('pinned')) {
+            <ul class="flex flex-col gap-px">
+              @for (e of pinned(); track e.type + ':' + e.subjectId) {
+                <li class="group/pin relative">
+                  <a
+                    [routerLink]="['/', slug(), ...e.link]"
+                    routerLinkActive
+                    #pna="routerLinkActive"
+                    [class]="pna.isActive ? rowOn : rowOff"
+                    [attr.title]="e.key ? e.key + ' · ' + e.label : e.label"
+                    (click)="closeMobile()"
+                  >
+                    @if (e.type === 'issue') {
+                      <app-status-icon entity="issue" [status]="e.status ?? 'backlog'" [size]="15" />
+                    } @else if (e.type === 'project' && store.getProject(e.subjectId); as p) {
+                      <app-project-glyph [project]="p" [size]="15" />
+                    } @else {
+                      <svg [lucideIcon]="listIcon" [size]="15" class="shrink-0"></svg>
+                    }
+                    <span class="truncate-fade min-w-0 flex-1">{{ e.label }}</span>
+                    @if (e.key) {
+                      <span class="text-faint font-mono text-[11px] group-hover/pin:invisible max-md:hidden">{{ e.key }}</span>
+                    }
+                  </a>
+                  <button
+                    type="button"
+                    class="text-muted-foreground hover:text-foreground hover:bg-sidebar-accent absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+                    [attr.aria-label]="'Unpin ' + e.label"
+                    hlmTooltip="Unpin"
+                    (click)="favorites.toggle(e.type, e.subjectId)"
+                  >
+                    <svg [lucideIcon]="closeIcon" [size]="12"></svg>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </div>
       }
 
       <!-- WORKSPACE: Tasks, then Projects and Views -->
@@ -616,6 +673,7 @@ export class AppSidebar {
   protected readonly ui = inject(UiStore);
   protected readonly shared = inject(SharedProjectsStore);
   protected readonly prefs = inject(SidebarPrefsStore);
+  protected readonly favorites = inject(FavoritesStore);
   protected readonly notifications = inject(NotificationsStore);
   protected readonly store = inject(TramaStore);
   protected readonly session = inject(SessionStore);
@@ -640,6 +698,10 @@ export class AppSidebar {
 
   protected readonly slidersIcon = LucideSlidersHorizontal;
   protected readonly sectionLabels = SIDEBAR_SECTION_LABELS;
+
+  /** Pinned tasks, projects and views whose entity is loaded, in the order they were pinned. */
+  protected readonly pinned = this.favorites.entries;
+  protected readonly listIcon = LucideList;
 
   /** Home, Inbox, Time, Ask; a guest does not get Ask. Rows the person hid are left out. */
   protected readonly mainNav = computed(() =>
@@ -817,9 +879,7 @@ export class AppSidebar {
     () => this.session.workspaces().length > 1 || this.shared.any(),
   );
   /** Shared projects the person hid from Shared with me; they can be brought back from there. */
-  protected readonly hiddenShared = computed(() =>
-    this.shared.items().filter((p) => p.placement && !p.placement.workspaceId),
-  );
+  protected readonly hiddenShared = this.shared.hidden;
   protected readonly showHidden = signal(false);
   /** "acme · 6 members" under the workspace name; "personal workspace" for the person's own. */
   protected readonly wsSub = computed(() => {

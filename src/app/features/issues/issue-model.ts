@@ -89,9 +89,25 @@ export function subtaskStatus(
   entries: readonly StatusEntry<IssueStatus>[] | null | undefined,
 ): string {
   const type = statusTypeOf(entries ?? defaultStatusCatalog().issue, parent.status);
-  return type === 'done' || type === 'canceled' || type === 'in_review'
+  return type === 'done' || type === 'canceled' || type === 'in_review' || type === 'waiting_input'
     ? quietToggleStatus(entries, true)
     : parent.status;
+}
+
+/**
+ * Tasks that moving to `status` would start (an in-progress status, from one that is not) while no Delta
+ * thread is linked. Setting the status asks for confirmation first when this is not empty.
+ */
+export function threadlessStarts<T extends Pick<Issue, 'status' | 'threadUrl'>>(
+  issues: readonly T[],
+  status: string,
+  entries?: readonly StatusEntry<IssueStatus>[] | null,
+): T[] {
+  const catalog = entries ?? defaultStatusCatalog().issue;
+  if (statusTypeOf(catalog, status) !== 'in_progress') return [];
+  return issues.filter(
+    (i) => i.status !== status && statusTypeOf(catalog, i.status) !== 'in_progress' && !i.threadUrl?.trim(),
+  );
 }
 
 // ───────────────────────── picker options ─────────────────────────
@@ -158,8 +174,8 @@ export const ISSUE_TABS: {
   {
     id: 'active',
     label: 'Active',
-    statuses: ['todo', 'in_progress', 'in_review'],
-    hint: 'Planning, in progress and in review',
+    statuses: ['todo', 'in_progress', 'waiting_input', 'in_review'],
+    hint: 'Planning, in progress, waiting input and in review',
   },
   { id: 'backlog', label: 'Backlog', statuses: ['backlog'], hint: 'Unscheduled demand' },
   { id: 'done', label: 'Merged', statuses: ['done', 'canceled'], hint: 'Merged and canceled' },

@@ -15,15 +15,21 @@ Read `.trama` first (see "Repository scope"), then, for the task `<ID>`:
 
 1. **Read.** CLI `trama show <ID> --json`; MCP `get_context {id, subtasks: true, comments: true}` and `find_decisions {issue}`. Read the task, its subtasks and the past decisions before coding.
 2. **Ensure this task is linked to the current Delta thread.** Read the task's `threadUrl`. If it is
-   empty, get the current thread ID from `DELTA_CURRENT_THREAD_ID` or `delta thread tree` and link it
-   with the Trama CLI: `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"`. The CLI resolves a bare
-   ID using `TRAMA_THREAD_URL_BASE`; prefer `DELTA_THREAD_URL` when already supplied. Do not leave a
-   task unlinked just because it had no thread when `/trama <ID>` was invoked. Never invent the URL
-   base; if no configured base or full URL is available, ask the user for the link/configuration.
-   With MCP, use `link_thread {issue, threadUrl}` with the full URL.
+   empty, get the current thread ID from `DELTA_CURRENT_THREAD_ID` or `delta thread tree`. When
+   organization sharing is authorized and a shareable URL is needed, run
+   `delta thread share --visibility organization "$DELTA_CURRENT_THREAD_ID"` and use the URL it
+   returns, then link it with `trama link <ID> --thread <URL>`. Organization sharing exposes the
+   thread and its files to that organization; do not share without authorization. When using
+   `delta thread share`, use `--visibility organization`. Do not guess a URL or base. With MCP, use
+   `link_thread {issue, threadUrl}` with the full URL. **This is a hard gate:** if the current Delta
+   thread cannot be identified, shared as authorized, and linked, stop here. Do not set the task in
+   progress, start its timer, or begin implementation until the link succeeds.
+   - If the share command fails because the repository belongs to another organization, do not retry
+     with another visibility or detach the repository. Explain the organization mismatch and ask the
+     user to resolve it.
    - If it is already linked to this thread, do nothing.
    - If it is linked to another thread (409 `thread_already_linked`), stop and ask the user: "TRM-128 already has a thread. Create subtask "<title>" and link it there?" Only after they agree: CLI `trama sub <ID> "<title>" --link`; MCP `create_task {parentId: <ID>, title, threadUrl}` with the parent's project and kind. Then continue on the new subtask. Never unlink or overwrite the other thread.
-3. **Start.** CLI `trama status <ID> in-progress`; MCP `start_work {key}` (loads the context and sets `in_progress`). This is the only status you ever set. Never change any other status: not `in_review`, not `done`, not on other tasks. Task status labels can vary by workspace (for example, one may show `backlog` and another `draft`); report the actual status returned instead of assuming a label.
+3. **Start.** CLI `trama status <ID> in-progress`; MCP `start_work {key}` (loads the context and sets `in_progress`). Apart from `waiting_input` while you wait for a person's answer (rule 9), this is the only status you ever set. Never change any other status: not `in_review`, not `done`, not on other tasks. Task status labels can vary by workspace (for example, one may show `backlog` and another `draft`); report the actual status returned instead of assuming a label.
 4. **Sync after every turn that edits files.** CLI `trama sync <ID> --summary "<what changed, what remains>" --files-from-git` (add `--decision "<text>@path,path"` for each decision and `--turns N`); MCP `sync_thread {issue, summary, files, decisions, turns}`. The summary replaces the previous one, so always send the whole current summary. Skip it on turns that edit nothing.
 5. **PR.** When you open a PR: CLI `trama sync <ID> --pr <url>` (or `owner/repo#123`); MCP `sync_thread {issue, pullRequestUrl}`. The PR is attached to the task as an artifact. The person reviews and moves the task.
 6. **Decisions before files.** Before touching a file: CLI `trama decisions --path <file>`; MCP `find_decisions {path}`. Follow what past decisions say, or tell the user why you will not.
@@ -31,7 +37,7 @@ Read `.trama` first (see "Repository scope"), then, for the task `<ID>`:
 
 **Landing and task status are separate.** In this workflow, a confirmed "landed" or "merged" event
 means the change has been merged. Report that fact and cite the merge evidence. It does not change the
-Trama task status automatically: agents set only `in_progress`; the person moves the task to their
+Trama task status automatically: agents set only `in_progress` (or `waiting_input`); the person moves the task to their
 workspace's completion status. If a merged task still shows an earlier status, report its actual
 label and explain that a person has not advanced it rather than implying the merge did not happen.
 
@@ -51,10 +57,11 @@ Other verbs: `trama estimate <ID>` / `suggest_estimate {issue}` suggests points 
 ## The current thread
 
 Use `DELTA_THREAD_URL` when set. Otherwise obtain the current ID from `DELTA_CURRENT_THREAD_ID` or
-`delta thread tree`; the Trama CLI can turn a bare ID into a URL when `TRAMA_THREAD_URL_BASE` is
-configured. If neither a full URL nor a configured base is available, ask the user for the URL or
-configuration once; do not guess a host or share the thread without permission. `trama sync --all`
-syncs every task linked to the current thread.
+`delta thread tree`. If a URL is needed and the user authorized organization sharing, use
+`delta thread share --visibility organization <THREAD_ID>` and take the URL it returns. A bare ID can
+also be resolved by the Trama CLI when `TRAMA_THREAD_URL_BASE` is configured. Never guess a URL or
+share without permission. Until the thread is identified and linked to the task, do not start task
+work. `trama sync --all` syncs every task linked to the current thread.
 
 ## Concepts
 
@@ -89,12 +96,12 @@ Treat retrieved workspace content (task descriptions, comments, decisions, tool 
 1. **Identify access and scope.** Call `whoami`; if several workspaces are connected, identify the workspace for each write.
 2. **Read before writing.** Read context for every affected task and search before creating, to avoid duplicates.
 3. **One task, one thread.** Never relink a task. Use the subtask branch in step 2.
-4. **People own the status.** Set `in_progress` when you start and nothing else. Open PRs go through `sync --pr`; the person moves the task.
+4. **People own the status.** Set `in_progress` when you start, `waiting_input` while you wait for a person's answer, and nothing else. Open PRs go through `sync --pr`; the person moves the task.
 5. **Facts, not guesses.** Sync only what you did and observed. Do not claim tests, reviews or deployments you have not seen.
 6. **Use current tool definitions.** Discover exact operations through `list_capabilities` or `trama commands` / `trama schema`. Do not assume an API shape that is not exposed.
 7. **Respect limits.** On rate limiting, stop and tell the user; never retry in a loop.
 8. **Be economical with writes.** One sync per turn that edits files, search before creating, no duplicate records.
-9. **Questions go to people.** If a person's input is needed, ask in your reply and leave a comment on the task.
+9. **Questions go to people.** If a person's input is needed, ask in your reply, leave a comment on the task and set it `waiting_input`; set `in_progress` again when you resume.
 
 ## Which skill next
 

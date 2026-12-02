@@ -37,7 +37,7 @@ const KINDS: &[&str] = &["bug", "feature", "incident", "tech_debt", "feedback", 
 const PRIORITIES: &[&str] = &["none", "low", "medium", "high", "urgent"];
 const SOURCES: &[&str] = &["manual", "github", "gitlab", "linear", "email", "api", "agent"];
 const STATUS_PATTERN: &str =
-    "/^(draft|backlog|todo|in_progress|in_review|done|canceled|st_[a-z0-9]+)$/";
+    "/^(draft|backlog|todo|in_progress|waiting_input|in_review|done|canceled|st_[a-z0-9]+)$/";
 const DATE_MESSAGE: &str = " must be a valid ISO 8601 date string";
 
 /// `ISSUE_STATUS_INPUT`: a seeded issue status, or an id created in workspace settings
@@ -45,7 +45,14 @@ const DATE_MESSAGE: &str = " must be a valid ISO 8601 date string";
 fn is_status_input(value: &str) -> bool {
     matches!(
         value,
-        "draft" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled"
+        "draft"
+            | "backlog"
+            | "todo"
+            | "in_progress"
+            | "waiting_input"
+            | "in_review"
+            | "done"
+            | "canceled"
     ) || value.strip_prefix("st_").is_some_and(|rest| {
         !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
     })
@@ -858,7 +865,7 @@ mod tests {
             "source must be one of the following values: manual, github, gitlab, linear, email, api, agent",
             "reporterName must be shorter than or equal to 200 characters; reporterName must be a string",
             "priority must be one of the following values: none, low, medium, high, urgent",
-            "status must match /^(draft|backlog|todo|in_progress|in_review|done|canceled|st_[a-z0-9]+)$/ regular expression",
+            "status must match /^(draft|backlog|todo|in_progress|waiting_input|in_review|done|canceled|st_[a-z0-9]+)$/ regular expression",
             "externalUrl must be shorter than or equal to 500 characters",
             "threadUrl must be an http or https URL of at most 2048 characters",
             "estimate must not be greater than 1000",
