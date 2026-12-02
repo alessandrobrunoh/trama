@@ -14,14 +14,26 @@ Use the MCP tool when connected, otherwise the `trama` CLI (`trama-cli`). Both d
 Read `.trama` first (see "Repository scope"), then, for the task `<ID>`:
 
 1. **Read.** CLI `trama show <ID> --json`; MCP `get_context {id, subtasks: true, comments: true}` and `find_decisions {issue}`. Read the task, its subtasks and the past decisions before coding.
-2. **Link the thread.** CLI `trama link <ID> --thread <current>`; MCP `link_thread {issue, threadUrl}`.
-   - A task has at most one thread. If it is already linked to this thread, do nothing.
+2. **Ensure this task is linked to the current Delta thread.** Read the task's `threadUrl`. If it is
+   empty, get the current thread ID from `DELTA_CURRENT_THREAD_ID` or `delta thread tree` and link it
+   with the Trama CLI: `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"`. The CLI resolves a bare
+   ID using `TRAMA_THREAD_URL_BASE`; prefer `DELTA_THREAD_URL` when already supplied. Do not leave a
+   task unlinked just because it had no thread when `/trama <ID>` was invoked. Never invent the URL
+   base; if no configured base or full URL is available, ask the user for the link/configuration.
+   With MCP, use `link_thread {issue, threadUrl}` with the full URL.
+   - If it is already linked to this thread, do nothing.
    - If it is linked to another thread (409 `thread_already_linked`), stop and ask the user: "TRM-128 already has a thread. Create subtask "<title>" and link it there?" Only after they agree: CLI `trama sub <ID> "<title>" --link`; MCP `create_task {parentId: <ID>, title, threadUrl}` with the parent's project and kind. Then continue on the new subtask. Never unlink or overwrite the other thread.
-3. **Start.** CLI `trama status <ID> in-progress`; MCP `start_work {key}` (loads the context and sets `in_progress`). This is the only status you ever set. Never change any other status: not `in_review`, not `done`, not on other tasks.
+3. **Start.** CLI `trama status <ID> in-progress`; MCP `start_work {key}` (loads the context and sets `in_progress`). This is the only status you ever set. Never change any other status: not `in_review`, not `done`, not on other tasks. Task status labels can vary by workspace (for example, one may show `backlog` and another `draft`); report the actual status returned instead of assuming a label.
 4. **Sync after every turn that edits files.** CLI `trama sync <ID> --summary "<what changed, what remains>" --files-from-git` (add `--decision "<text>@path,path"` for each decision and `--turns N`); MCP `sync_thread {issue, summary, files, decisions, turns}`. The summary replaces the previous one, so always send the whole current summary. Skip it on turns that edit nothing.
 5. **PR.** When you open a PR: CLI `trama sync <ID> --pr <url>` (or `owner/repo#123`); MCP `sync_thread {issue, pullRequestUrl}`. The PR is attached to the task as an artifact. The person reviews and moves the task.
 6. **Decisions before files.** Before touching a file: CLI `trama decisions --path <file>`; MCP `find_decisions {path}`. Follow what past decisions say, or tell the user why you will not.
-7. **Time.** `trama sync` also reports your active minutes (`--minutes N`; MCP `activeMinutes`) as a suggested time entry. A person accepts or dismisses it. Start a timer (`track_time`, `trama time start <ID>`) only when the user asks.
+7. **Time.** After starting a task in progress, start its timer automatically: first check `trama timer status` (or MCP `track_time {action: "status"}`), then start `trama timer start <ID>` (or MCP `track_time {action: "start", task: <ID>}`) if no timer is running. If the same task is already timed, leave it running. Starting another task's timer can stop that timer; ask the user before switching. If the timer route refuses the connected credential, explain that a user-authenticated token is required rather than trying another credential. `trama sync` also reports active minutes (`--minutes N`; MCP `activeMinutes`) as a suggested time entry, which a person accepts or dismisses.
+
+**Landing and task status are separate.** In this workflow, a confirmed "landed" or "merged" event
+means the change has been merged. Report that fact and cite the merge evidence. It does not change the
+Trama task status automatically: agents set only `in_progress`; the person moves the task to their
+workspace's completion status. If a merged task still shows an earlier status, report its actual
+label and explain that a person has not advanced it rather than implying the merge did not happen.
 
 Record a decision when you choose between real options that a later agent should respect (a library, a boundary, a data shape). Scope it with paths: a file, a directory prefix (`src/auth/`) or a glob (`src/auth/*`). Do not record routine edits.
 
@@ -38,7 +50,11 @@ Other verbs: `trama estimate <ID>` / `suggest_estimate {issue}` suggests points 
 
 ## The current thread
 
-Use the environment variable `DELTA_THREAD_URL` when it is set. Nothing else in the repository exposes the thread URL, so if it is empty, ask the user once for the thread link and reuse it for the rest of the session. A bare thread id (`th_…`) works with the CLI only when `TRAMA_THREAD_URL_BASE` is set; otherwise pass the full http(s) URL. `trama sync --all` syncs every task linked to the current thread.
+Use `DELTA_THREAD_URL` when set. Otherwise obtain the current ID from `DELTA_CURRENT_THREAD_ID` or
+`delta thread tree`; the Trama CLI can turn a bare ID into a URL when `TRAMA_THREAD_URL_BASE` is
+configured. If neither a full URL nor a configured base is available, ask the user for the URL or
+configuration once; do not guess a host or share the thread without permission. `trama sync --all`
+syncs every task linked to the current thread.
 
 ## Concepts
 
@@ -58,7 +74,11 @@ Keep full transcripts and detailed execution logs in execution tools, not Trama.
 
 ## Repository scope
 
-Before resolving tasks for a checkout, read `.trama` at the Git repository root. If it exists, matches the checkout's normalized remote, and has a workspace and project ID, use that scope for task lookups instead of searching all projects. The `trama-project-context` skill defines the setup questions, file format and stale-mapping behavior. If `.trama` is absent or incomplete, follow that skill, ask the user, and create it after they answer.
+Before resolving tasks for a checkout, read `.trama` at the Git repository root. If it exists, matches
+the checkout's normalized remote, and has a workspace and project ID, use that scope for task lookups
+instead of searching all projects. The `trama-project-context` skill defines the setup questions, file
+format and stale-mapping behavior. If `.trama` is absent or incomplete, follow that skill and ask for
+clarification; create the file only when the user explicitly requests or confirms setup.
 
 "This project", from a git checkout, means the tasks of the project whose `repository` matches the checkout. Without `.trama`, call `list_projects` with `repository` set to the checkout's `owner/name`; one match is the project, several means ask, none means say so (never fall back to the Git host's issue list, never create a project). Then `find_work` with its `projectId`.
 

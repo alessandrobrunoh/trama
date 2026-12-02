@@ -19,7 +19,17 @@ When the user describes work but names no task, search first. If nothing matches
 
 ## 3. Link and start
 
-Link the current thread (`trama link <ID> --thread <current>`, MCP `link_thread`). One task has one thread: if it is linked to another, ask the user, then create a subtask with `trama sub <ID> "<title>" --link`. Then `trama status <ID> in-progress` (MCP `start_work`). Respect each task's state; keep going on independent tasks when one is blocked.
+Check the task's `threadUrl` and link the current Delta thread when it is empty; `/trama <ID>` must
+not leave a task without a thread link. Use `DELTA_THREAD_URL` or get the ID from
+`DELTA_CURRENT_THREAD_ID` / `delta thread tree`, then `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"`
+with `TRAMA_THREAD_URL_BASE` configured. Do not guess the base URL; if it is unavailable, ask for the
+full thread URL or configuration. With MCP, link using the full URL. If it already links to this
+thread, do nothing. One task has at most one thread: if it is linked to another, ask the user, then
+create a subtask with `trama sub <ID> "<title>" --link`. Then `trama status <ID> in-progress` (MCP
+`start_work`). Status labels vary by workspace, so use the returned value, not an assumed `backlog`
+or `draft` label. Immediately after starting, check timer status and start a timer for this task if
+none is running. Do not switch a timer from another task without asking. Respect each task's state;
+keep going on independent tasks when one is blocked.
 
 ## 4. Work and sync
 
@@ -27,4 +37,4 @@ Before touching a file, `trama decisions --path <file>`. After each turn that ed
 
 ## 5. Hand over
 
-Do not set `in_review` or `done`: the person reviews the PR and moves the task. If a person's judgment is needed, say so in your reply and in a comment on the task; Attention surfaces reviews and failing CI on its own. Report remaining blockers and what was actually verified. Keep full transcripts in execution tools, not Trama.
+Do not set `in_review` or `done`: the person reviews the PR and moves the task. A confirmed land/merge event means the change has been merged, but does not advance the task status; explain the distinction if it still shows `backlog` or `in_progress`. If a person's judgment is needed, say so in your reply and in a comment on the task; Attention surfaces reviews and failing CI on its own. Report remaining blockers and what was actually verified. Keep full transcripts in execution tools, not Trama.

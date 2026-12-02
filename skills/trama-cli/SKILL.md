@@ -12,7 +12,13 @@ Use the CLI for the same flow described in `trama` (`/trama TRM-128`): a Task is
 Read `.trama` first (below). For the task `<ID>` (`TRM-128`, `TRM-128.3`):
 
 1. `trama show <ID> --json`: read the task, subtasks, decisions and record.
-2. `trama link <ID> --thread <current>`: link this thread. If the task already links another thread it exits non-zero ("already linked"): ask the user, then `trama sub <ID> "<title>" --link` and continue on the new subtask.
+2. Check `task.threadUrl`. If empty, use `DELTA_THREAD_URL`, or get the current ID from
+   `DELTA_CURRENT_THREAD_ID` / `delta thread tree`, then run
+   `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"` with `TRAMA_THREAD_URL_BASE` configured.
+   Do not guess the base URL; ask for the full URL/configuration if neither is available. Do not leave
+   the task unlinked when `/trama <ID>` starts work. If it already links this thread, do nothing. If it
+   links another thread, the command exits non-zero ("already linked"): ask the user, then
+   `trama sub <ID> "<title>" --link` and continue on the new subtask.
 3. `trama status <ID> in-progress`: the only status you ever set. Never set `in_review` or `done`.
 4. After each turn that edits files: `trama sync <ID> --summary "…" --files-from-git`.
 5. When you open a PR: `trama sync <ID> --pr <url>`.
@@ -40,7 +46,11 @@ The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub 
 | `trama time stop`, `trama time status` | Stop or show the running timer. |
 | `trama time suggestions` | List suggested entries from `sync`; `trama time suggestions accept <entry-id>` accepts one (the owner only). |
 
-Start or log time only when the user asks. Suggested entries count nothing until a person accepts them.
+After setting the task `in_progress`, check timer status and start a timer for it if none is running.
+If this task already has the timer, leave it running; ask before switching from another task, since
+starting a new timer can stop the current one. If the timer route rejects the credential, tell the
+user that a user-authenticated token is required. Suggested entries count nothing until a person
+accepts them.
 
 ## Connect and discover
 
@@ -84,7 +94,18 @@ If not signed in, ask the user to authenticate. Never print, log, or commit cred
 
 ## Read before writing
 
-At the Git repository root, read `.trama` before looking up tasks. It is TOML. If it matches the current checkout, use its `workspace` and `project_id` rather than searching every project. Scope CLI task lists with `--project-id` (and `--workspace` when needed), for example `trama task list --project-id prj_1 --q "login timeout"`. If `.trama` is missing or incomplete, ask the user for the workspace, project ID, and confirmation of the repository remote before creating it (`trama project list --repository owner/name` finds the project whose repository matches). After they reply, create `.trama` using this format:
+At the Git repository root, read `.trama` before looking up tasks. It is TOML. If its repository
+matches the current checkout, validate that the saved workspace is accessible and that the project
+still resolves in that workspace with the expected repository association. Use its `workspace` and
+`project_id` rather than searching every project. Scope CLI task lists with `--project-id` (and
+`--workspace` when needed), for example `trama task list --project-id prj_1 --q "login timeout"`.
+
+If `.trama` is missing or incomplete, do not create it during ordinary task lookup. Ask the user to
+clarify the intended workspace, project ID, and repository remote. Create or refresh the file only
+when the user explicitly requests setup or confirms it. Resolve projects only within the selected
+workspace (`trama project list --repository owner/name`); if the result is ambiguous, inaccessible,
+stale, or does not match the repository, ask the user rather than guessing or falling back to another
+workspace. After confirmation and validation, use this format:
 
 ```toml
 schema_version = 1
@@ -94,13 +115,14 @@ project_id = "prj_project-id"
 project_name = "Project name"
 ```
 
-Use the `trama-project-context` skill when available. Never save credentials in `.trama`, and do not silently replace a stale mapping.
+Use the `trama-project-context` skill when available. Never save credentials in `.trama`, and do not
+silently replace a stale mapping.
 
 Find matching tasks within the saved project scope and read their context (`trama show`) before creating or updating anything. When the user names multiple tasks, read each one and update the ones affected.
 
 ## Write carefully
 
-Record progress with `trama sync`, not with comments: the summary, files, decisions and PR belong to the record. Use comments (`trama comment create`) only for a question or note a person must see, such as an open decision or a blocker. Include clear task context, valid catalog values, and only justified optional fields in task create/update. Attach other artifacts (builds, test reports) to the relevant task with `trama artifact create`. Do not set `in_review` or `done`: the person moves the task after reviewing the PR you attached with `sync --pr`.
+Record progress with `trama sync`, not with comments: the summary, files, decisions and PR belong to the record. Use comments (`trama comment create`) only for a question or note a person must see, such as an open decision or a blocker. Include clear task context, valid catalog values, and only justified optional fields in task create/update. Attach other artifacts (builds, test reports) to the relevant task with `trama artifact create`. Do not set `in_review` or `done`: the person moves the task after reviewing the PR you attached with `sync --pr`. A confirmed land/merge event means the change has been merged, but merge state does not advance the task status automatically; report the actual workspace status label (for example, `backlog` or `draft`) if it has not moved.
 
 When the user asks to write up what a thread settled, publish it as a project doc: `trama docs push <PROJECT> --title "<title>" --file body=doc.md --source-url "$DELTA_THREAD_URL" --source-label "<thread title>" --source-turns <N>`. The same title publishes a new revision; `trama docs list <PROJECT>` lists them (see the `trama` skill, "Project docs").
 
