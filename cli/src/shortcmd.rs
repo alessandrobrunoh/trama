@@ -83,9 +83,9 @@ pub fn commands() -> Vec<Command> {
             .after_help("Example:\n  trama sub TRM-128 \"Retry metrics\" --link\n\nRequires permission `tasks:write`."),
         Command::new("status")
             .about("Set a task's status")
-            .long_about("Sets the status. `in-progress` and `in_progress` both work, and so do the names of the workspace's own statuses (Planning, Merged…). People own the status: an agent only sets in_progress.")
+            .long_about("Sets the status. `in-progress` and `in_progress` both work, and so do the names of the workspace's own statuses (Planning, Merged…). People own the status: an agent only sets in_progress, or waiting_input while it waits for a person's answer.")
             .arg(id_arg())
-            .arg(Arg::new("status").value_name("STATUS").required(true).help("draft, backlog, todo, in_progress, in_review, done, canceled, or a workspace status name"))
+            .arg(Arg::new("status").value_name("STATUS").required(true).help("draft, backlog, todo, in_progress, waiting_input, in_review, done, canceled, or a workspace status name"))
             .after_help("Example:\n  trama status TRM-128.3 in-progress\n\nRequires permission `tasks:write`."),
         sync_command(),
         Command::new("decisions")

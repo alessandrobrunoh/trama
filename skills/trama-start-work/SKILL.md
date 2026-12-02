@@ -24,7 +24,7 @@ A task links one thread. If it is linked to another one (409 `thread_already_lin
 
 ## 3. Mark the start
 
-CLI `trama status <ID> in-progress`; MCP `start_work {key}` (it loads the context and sets the task `in_progress`; completed and canceled tasks are left unchanged). Pass `plan` only to leave a one or two sentence comment for people. Respect the task's state: do not overwrite a person's assignment or status, and read recent comments for instructions or open questions before coding. In progress is the only status you set.
+CLI `trama status <ID> in-progress`; MCP `start_work {key}` (it loads the context and sets the task `in_progress`; completed and canceled tasks are left unchanged). Pass `plan` only to leave a one or two sentence comment for people. Respect the task's state: do not overwrite a person's assignment or status, and read recent comments for instructions or open questions before coding. In progress is the only status you set, apart from waiting input while you wait for a person's answer.
 
 If the work depends on an answer only a person can give, ask the user in your reply and leave a comment on the task stating the open question. Continue with independent work meanwhile.
 

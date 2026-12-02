@@ -34,7 +34,7 @@ import { SECTION_KIT, type SegmentedOption } from './section-kit';
 /** How a status counts (v4 frame 05): the four categories the types fall into, in flow order. */
 const CATEGORIES: readonly { id: string; title: string; caption: string; types: readonly string[] }[] = [
   { id: 'not-started', title: 'NOT STARTED', caption: 'Not counted in progress yet.', types: ['draft', 'backlog', 'todo', 'planned'] },
-  { id: 'started', title: 'STARTED', caption: 'Counts towards progress; timers can run.', types: ['in_progress', 'in_review', 'paused'] },
+  { id: 'started', title: 'STARTED', caption: 'Counts towards progress; timers can run.', types: ['in_progress', 'waiting_input', 'in_review', 'paused'] },
   { id: 'completed', title: 'COMPLETED', caption: 'Closes the task and stops timers.', types: ['done', 'completed'] },
   { id: 'canceled', title: 'CANCELED', caption: 'Closes the task without counting it as done.', types: ['canceled'] },
 ];
@@ -46,7 +46,8 @@ const TYPE_HINT: Readonly<Record<string, string>> = {
   todo: 'Agreed and ready to pick up',
   planned: 'Agreed and scheduled',
   in_progress: 'Someone, or an agent, is on it',
-  in_review: 'A pull request or a deliverable is waiting for review, or blocked on someone',
+  waiting_input: 'Started, then blocked on a person: an open question or a decision. Agents set it',
+  in_review: 'A pull request or a deliverable is waiting for review',
   paused: 'Started, then put on hold',
   done: 'Shipped. Closed by a merged PR or by hand',
   completed: 'Shipped and closed',

@@ -50,7 +50,8 @@ export function median(values: readonly number[]): number | undefined {
 }
 
 export const isDone = (i: Issue): boolean => i.status === 'done' && ms(i.completedAt) !== undefined;
-export const isRunning = (i: Issue): boolean => i.status === 'in_progress' || i.status === 'in_review';
+export const isRunning = (i: Issue): boolean =>
+  i.status === 'in_progress' || i.status === 'waiting_input' || i.status === 'in_review';
 
 export interface Range {
   from: number;
@@ -382,7 +383,7 @@ export function estimateCoverage(issues: readonly Issue[], tracked: ReadonlyMap<
 // ───────────────────────────── 4. open work: by status, by project, by person ─────────────────────────────
 
 /** The statuses that count as open work, in the order work flows through them. */
-export const OPEN_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review'] as const;
+export const OPEN_STATUSES = ['backlog', 'todo', 'in_progress', 'waiting_input', 'in_review'] as const;
 
 export interface OpenCount {
   key: string;
@@ -448,7 +449,7 @@ export function workload(
       rows.get(key) ??
       { key: key || 'unassigned', label: nameOf(i.assigneeId), todo: 0, inProgress: 0, inReview: 0, total: 0, points: 0, idle: 0 };
     if (i.status === 'todo') row.todo += 1;
-    else if (i.status === 'in_progress') row.inProgress += 1;
+    else if (i.status === 'in_progress' || i.status === 'waiting_input') row.inProgress += 1;
     else row.inReview += 1;
     row.total += 1;
     row.points += i.estimate ?? 0;

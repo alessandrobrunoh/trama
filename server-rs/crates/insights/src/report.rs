@@ -15,7 +15,7 @@ use trama_contracts::insights::{DurationStats, FlowDuration};
 use trama_core::time::to_iso;
 
 const DAY_MS: f64 = 86_400_000.0;
-const ACTIVE: [&str; 2] = ["in_progress", "in_review"];
+const ACTIVE: [&str; 3] = ["in_progress", "waiting_input", "in_review"];
 /// More issues than this in flight makes a person `overloaded`.
 const WIP_LIMIT: usize = 5;
 /// A pull request without an update for this many days is stuck in review.

@@ -129,25 +129,28 @@ impl StatusCatalog {
     }
 }
 
-// v3 palette: todo gray · in progress yellow · in review blue · done green.
+// v3 palette: todo gray · in progress yellow · waiting input orange · in review blue · done green.
 const NEUTRAL: &str = "#8c9096";
 const SLATE: &str = "#8c9096";
 const FAINT: &str = "#5e6269";
 const DIM: &str = "#3a3e45";
 const BLUE: &str = "#5274e0";
 const AMBER: &str = "#e2a93b";
+const ORANGE: &str = "#e07a45";
 const RED: &str = "#cc4b30";
 const GREEN: &str = "#6fae73";
 
 type Seed = (&'static str, &'static str, &'static str, &'static str);
 
-/// Default issue workflow: Backlog → Planning → In Progress → In Review / Waiting Input → Merged,
-/// plus Canceled. `draft` is a valid type but is not seeded.
+/// Default issue workflow: Backlog → Planning → In Progress → Waiting Input → In Review →
+/// Merged, plus Canceled. `draft` is a valid type but is not seeded. The order is the workflow
+/// order: a stored catalog missing a type gets its seed back at this position.
 const ISSUE_STATUS_SEEDS: &[Seed] = &[
     ("backlog", "Backlog", "circle-dashed", FAINT),
     ("todo", "Planning", "circle", SLATE),
     ("in_progress", "In Progress", "circle-dot", AMBER),
-    ("in_review", "In Review / Waiting Input", "circle-ellipsis", BLUE),
+    ("waiting_input", "Waiting Input", "circle-pause", ORANGE),
+    ("in_review", "In Review", "circle-ellipsis", BLUE),
     ("done", "Merged", "circle-check", GREEN),
     ("canceled", "Canceled", "circle-x", DIM),
 ];
@@ -249,10 +252,16 @@ fn normalize_status_entries(
             kind: kind.to_owned(),
         });
     }
-    for seed in defaults {
-        if !entries.iter().any(|e| e.kind == seed.kind) {
-            entries.push(seed);
+    // A type the stored catalog lacks (one added after the workspace saved it) goes back after
+    // the last entry of an earlier type, so it lands in workflow order instead of at the end.
+    let order: Vec<String> = defaults.iter().map(|e| e.kind.clone()).collect();
+    for (index, seed) in defaults.into_iter().enumerate() {
+        if entries.iter().any(|e| e.kind == seed.kind) {
+            continue;
         }
+        let earlier = &order[..index];
+        let at = entries.iter().rposition(|e| earlier.contains(&e.kind)).map_or(0, |i| i + 1);
+        entries.insert(at, seed);
     }
     entries
 }
@@ -403,7 +412,8 @@ mod tests {
                 ("backlog", "Backlog"),
                 ("todo", "Planning"),
                 ("in_progress", "In Progress"),
-                ("in_review", "In Review / Waiting Input"),
+                ("waiting_input", "Waiting Input"),
+                ("in_review", "In Review"),
                 ("done", "Merged"),
                 ("canceled", "Canceled"),
             ]
@@ -418,6 +428,36 @@ mod tests {
         );
         let resolved = resolve_status_catalog(Some(&json!({ "issue": stored }))).issue;
         assert!(resolved.iter().any(|e| e.kind == "draft"));
+    }
+
+    #[test]
+    fn restores_a_missing_type_in_workflow_order() {
+        // A catalog saved before `waiting_input` existed, with a custom status after In Progress.
+        let mut stored: Vec<Value> = default_status_catalog()
+            .issue
+            .into_iter()
+            .filter(|e| e.kind != "waiting_input")
+            .map(|e| serde_json::to_value(e).unwrap())
+            .collect();
+        stored.insert(
+            3,
+            json!({ "id": "st_qa", "name": "QA", "icon": "circle", "color": "#5274e0", "type": "in_progress" }),
+        );
+        let resolved = resolve_status_catalog(Some(&json!({ "issue": stored }))).issue;
+        let ids: Vec<&str> = resolved.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "backlog",
+                "todo",
+                "in_progress",
+                "st_qa",
+                "waiting_input",
+                "in_review",
+                "done",
+                "canceled"
+            ]
+        );
     }
 
     #[test]
@@ -454,11 +494,12 @@ mod tests {
                 { "id": "  ", "name": "Blank", "icon": "circle", "color": "#abcdef", "type": "paused" },
             ],
         })));
-        assert_eq!(resolved.project[0].id, "st_x");
-        assert_eq!(resolved.project[0].name, "Doing");
-        assert_eq!(resolved.project[0].color, "#abcdef");
+        // The missing types come back at their place in the workflow, around the stored entry.
         let types: Vec<&str> = resolved.project.iter().map(|e| e.kind.as_str()).collect();
-        assert_eq!(types, ["in_progress", "backlog", "planned", "paused", "completed", "canceled"]);
+        assert_eq!(types, ["backlog", "planned", "in_progress", "paused", "completed", "canceled"]);
+        assert_eq!(resolved.project[2].id, "st_x");
+        assert_eq!(resolved.project[2].name, "Doing");
+        assert_eq!(resolved.project[2].color, "#abcdef");
         assert_eq!(resolved.issue, default_status_catalog().issue);
     }
 
@@ -489,7 +530,7 @@ mod tests {
         });
         assert_eq!(status_ids_for_types(&entries, &["todo"]), ["todo", "st_ready"]);
         assert_eq!(status_stored_values(&entries[1], &entries), ["todo"]);
-        assert_eq!(status_stored_values(&entries[6], &entries), ["st_ready"]);
+        assert_eq!(status_stored_values(entries.last().unwrap(), &entries), ["st_ready"]);
         let renamed: Vec<StatusEntry> = entries
             .iter()
             .map(|e| StatusEntry { id: format!("st_{}", e.kind), ..e.clone() })

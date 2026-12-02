@@ -21,12 +21,14 @@ string_enum! {
 
 string_enum! {
     /// Tracker status (the semantic types of the issue status catalog). `backlog` is
-    /// unscheduled demand.
+    /// unscheduled demand. `waiting_input` is started work blocked on a person's answer;
+    /// `in_review` is work waiting for its code review.
     pub enum IssueStatus {
         Draft = "draft",
         Backlog = "backlog",
         Todo = "todo",
         InProgress = "in_progress",
+        WaitingInput = "waiting_input",
         InReview = "in_review",
         Done = "done",
         Canceled = "canceled",
@@ -95,7 +97,8 @@ pub struct Issue {
     /// When the task should be done (a calendar day, stored as midnight UTC).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due_date: Option<IsoDate>,
-    /// First time the status entered `in_progress` / `in_review`.
+    /// First time the status entered a started type (`in_progress` / `waiting_input` /
+    /// `in_review`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at: Option<IsoDate>,
     /// Set when the status becomes done or canceled; cleared on reopen.

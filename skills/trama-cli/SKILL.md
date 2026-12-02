@@ -16,7 +16,9 @@ Read `.trama` first (below). For the task `<ID>` (`TRM-128`, `TRM-128.3`):
    do not leave the task unlinked when `/trama <ID>` starts work. If it already links this thread,
    do nothing. If it links another thread, the command exits non-zero ("already linked"): ask the user,
    then `trama sub <ID> "<title>" --link` and continue on the new subtask.
-3. `trama status <ID> in-progress`: the only status you ever set. Never set `in_review` or `done`.
+3. `trama status <ID> in-progress`: the status you set when you start. While you wait for a person's
+   answer, `trama status <ID> waiting-input` (and back to `in-progress` when you resume). Never set
+   `in_review` or `done`.
 4. After each turn that edits files: `trama sync <ID> --summary "…" --files-from-git`.
 5. When you open a PR: `trama sync <ID> --pr <url>`.
 6. Before touching a file: `trama decisions --path <file>`.
@@ -32,7 +34,7 @@ The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub 
 | `trama ls --mine [--open]` | The signed-in person's open tasks. |
 | `trama link <id> [--thread <url-or-id>]` | Link the thread. Exits non-zero when the task already links a different one and prints the `trama sub` hint. |
 | `trama sub <id> <title> [--link] [--thread <url-or-id>]` | Create a subtask under `<id>` (same project and kind). `--link` links the thread to the new subtask. |
-| `trama status <id> <status>` | Set the status. Accepts `in-progress` and `in_progress`, and the workspace's status labels. Use it only for in progress. |
+| `trama status <id> <status>` | Set the status. Accepts `in-progress` and `in_progress`, and the workspace's status labels. Use it only for in progress and waiting input. |
 | `trama sync <id> [--summary TEXT\|--summary-file F\|--summary -] [--decision "TEXT@path,path"]... [--file PATH]... [--files-from-git] [--pr URL] [--minutes N] [--turns N] [--thread URL]` | Update the record. The summary replaces the old one; files merge in; decisions append. `--pr` takes a URL or `owner/repo#123`. |
 | `trama sync --all` | Sync every task linked to the current thread (`DELTA_THREAD_URL`). |
 | `trama decisions [--path FILE] [--issue ID] [--limit N]` | Past decisions, newest first: `KEY  text  (paths)`. A path matches a decision on that file, a directory prefix or a glob. |
