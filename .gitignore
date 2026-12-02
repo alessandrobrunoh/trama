@@ -46,6 +46,9 @@ Thumbs.db
 
 # Backend build output & secrets (also covered by server-rs/.gitignore)
 /server-rs/target
+# Shared into every Delta workspace via .agents/linked
+/.trama
+/server-rs/.env
 .env
 .env.*
 !.env.example
