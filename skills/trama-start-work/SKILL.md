@@ -16,11 +16,16 @@ If the user only describes the work, use `find_work` or `search` for matching ta
 ## 2. Link your thread
 
 Check the task's `threadUrl`. If it is empty, link the current Delta thread before starting work:
-CLI `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"`; MCP `link_thread {issue, threadUrl}`. Use
-`DELTA_THREAD_URL` when provided; otherwise get the current ID from `DELTA_CURRENT_THREAD_ID` or
-`delta thread tree`. The CLI resolves a bare ID with `TRAMA_THREAD_URL_BASE`. If neither a full URL
-nor a configured base is available, ask the user for the URL/configuration instead of guessing.
-A task without a thread is not a reason to skip linking when `/trama <ID>` is invoked.
+CLI `trama link <ID> --thread <URL>`; MCP `link_thread {issue, threadUrl}`. Use `DELTA_THREAD_URL`
+when provided; otherwise get the current ID from `DELTA_CURRENT_THREAD_ID` or `delta thread tree`.
+When organization sharing is authorized and a URL is needed, run
+`delta thread share --visibility organization <THREAD_ID>` and use its returned URL. Sharing exposes
+the thread and files to that organization; never share without authorization, and always use
+`--visibility organization` when sharing. If the command fails because the repository belongs to a
+different organization, do not bypass the check; explain it and ask the user to resolve the mismatch.
+A task without a thread is not a reason to skip linking when `/trama <ID>` is invoked. If the current
+Delta thread cannot be identified and linked, stop; do not set the task `in_progress`, start its
+timer, or begin implementation until the link succeeds.
 
 A task links one thread. If it is linked to another one (409 `thread_already_linked`), do not relink. Ask the user whether to create a subtask for your work; once they agree, `trama sub <ID> "<title>" --link` or `create_task {parentId, title, threadUrl}`, and work on the subtask from then on.
 
