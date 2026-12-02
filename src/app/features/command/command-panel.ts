@@ -183,9 +183,9 @@ export const COMMAND_DIALOG_CLASS =
           </hlm-command-group>
         } @else if (page() === 'milestone') {
           <hlm-command-group>
-            <hlm-command-group-label>Milestone</hlm-command-group-label>
+            <hlm-command-group-label>Release</hlm-command-group-label>
             @for (c of milestoneCommands(); track c.id) {
-              <button hlmCommandItem [value]="'milestone ' + c.label" (selected)="exec(c)">
+              <button hlmCommandItem [value]="'release ' + c.label" (selected)="exec(c)">
                 <ng-container
                   [ngTemplateOutlet]="cmdRow"
                   [ngTemplateOutletContext]="{ $implicit: c }"
@@ -343,7 +343,7 @@ export class CommandPanel {
 
   protected readonly placeholder = computed(() => {
     if (this.page() === 'status') return 'Set status…';
-    if (this.page() === 'milestone') return 'Set milestone…';
+    if (this.page() === 'milestone') return 'Set release…';
     return this.mode() === 'palette' ? 'Type a command or search…' : 'Search tasks…';
   });
 
@@ -420,11 +420,11 @@ export class CommandPanel {
     const rows: Cmd[] = (this.store.milestonesByProject().get(projectId) ?? []).map((m, i) => ({
       id: 'ms:' + m.id,
       label: m.id === current ? `${m.name} (current)` : m.name,
-      keywords: `M${i + 1}`,
+      keywords: `R${i + 1}`,
       icon: LucideFlag,
       run: pick(m.id),
     }));
-    if (current) rows.push({ id: 'ms:none', label: 'No milestone', icon: LucideFlag, run: pick(null) });
+    if (current) rows.push({ id: 'ms:none', label: 'No release', icon: LucideFlag, run: pick(null) });
     return rows;
   });
 
@@ -465,12 +465,12 @@ export class CommandPanel {
         keys: 's',
         run: () => this.openPage('status'),
       });
-      // The task page in the designs shows no milestone field: the palette is where a task joins one.
+      // The same choice as the task page's Release property, from the keyboard.
       if (issue.projectId && this.store.milestonesByProject().get(issue.projectId)?.length)
         out.push({
           id: 'ctx:milestone',
-          label: 'Set milestone…',
-          keywords: 'milestone phase release',
+          label: 'Set release…',
+          keywords: 'release milestone phase version',
           icon: LucideFlag,
           run: () => this.openPage('milestone'),
         });

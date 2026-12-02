@@ -50,7 +50,7 @@ export const FIELD_DEFS: Record<ViewEntity, readonly FieldDef[]> = {
     { field: 'priority', label: 'Priority', kind: 'enum', values: keysByOrder(PRIORITY_META), sortable: true, groupable: true },
     { field: 'source', label: 'Source', kind: 'enum', values: ['manual', 'github', 'gitlab', 'linear', 'email', 'api', 'agent'], sortable: false, groupable: true },
     { field: 'projectId', label: 'Project', kind: 'id', refersTo: 'project', sortable: false, groupable: true },
-    { field: 'milestoneIds', label: 'Milestone', kind: 'multi-id', refersTo: 'milestone', sortable: false, groupable: false },
+    { field: 'milestoneIds', label: 'Release', kind: 'multi-id', refersTo: 'milestone', sortable: false, groupable: false },
     { field: 'labels', label: 'Labels', kind: 'tags', sortable: false, groupable: false },
     { field: 'title', label: 'Title', kind: 'text', sortable: true, groupable: false },
     { field: 'createdAt', label: 'Created', kind: 'date', sortable: true, groupable: false },
