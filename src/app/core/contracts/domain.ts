@@ -446,6 +446,37 @@ export interface Favorite {
   createdAt: ISODate;
 }
 
+/**
+ * Parts of the desktop sidebar a person can hide: the nav rows (by route segment), the Projects and
+ * Views lists, Shared with me and the agent card.
+ */
+export const SIDEBAR_SECTIONS = [
+  'overview',
+  'inbox',
+  'timer',
+  'assistant',
+  'tasks',
+  'projects',
+  'views',
+  'shared',
+  'agent',
+] as const;
+export type SidebarSection = (typeof SIDEBAR_SECTIONS)[number];
+/** Most projects one person can hide from the sidebar of a workspace. */
+export const MAX_SIDEBAR_HIDDEN_PROJECTS = 500;
+
+/**
+ * What one person hides from their sidebar in one workspace. Private to its owner. Hiding only
+ * affects the sidebar: search, the Projects page and links still reach everything.
+ */
+export interface SidebarPreferences {
+  /** Projects left out of the sidebar's Projects list: own ones, or shared ones placed here. */
+  hiddenProjectIds: ID[];
+  hiddenSections: SidebarSection[];
+  /** Last change; absent until the person changes anything. */
+  updatedAt?: ISODate;
+}
+
 /** Days an invitation stays valid. Resending an invitation starts a new period. */
 export const INVITE_TTL_DAYS = 7;
 
@@ -2874,6 +2905,7 @@ export interface LiveEvent {
     | 'membership'
     | 'invite'
     | 'favorite'
+    | 'sidebar'
     | 'notification'
     | 'agent'
     | 'integration'

@@ -93,6 +93,9 @@ impl Req {
     pub fn delete(uri: &str) -> Self {
         Self::new(Method::DELETE, uri)
     }
+    pub fn put(uri: &str) -> Self {
+        Self::new(Method::PUT, uri)
+    }
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
         self

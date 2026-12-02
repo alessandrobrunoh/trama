@@ -63,6 +63,7 @@ import type {
   ThreadDecision,
   ThreadRecord,
   SharedProject,
+  SidebarPreferences,
   PublicView,
   SavedView,
   User,
@@ -366,6 +367,17 @@ export class ApiClient {
       this.post<Favorite>(`${this.w(slug)}/favorites`, { type, subjectId }),
     remove: (slug: string, type: FavoriteType, subjectId: ID) =>
       this.del(`${this.w(slug)}/favorites/${type}/${encodeURIComponent(subjectId)}`),
+  };
+
+  /**
+   * What the signed-in user hides from their sidebar in a workspace (private to them). `update`
+   * replaces each list it is given and keeps the others.
+   */
+  readonly sidebar = {
+    get: (slug: string) =>
+      this.get<SidebarPreferences>(`${this.w(slug)}/sidebar`, undefined, { quiet: true }),
+    update: (slug: string, change: Partial<Omit<SidebarPreferences, 'updatedAt'>>) =>
+      this.put<SidebarPreferences>(`${this.w(slug)}/sidebar`, change),
   };
 
   /**

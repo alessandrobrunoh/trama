@@ -32,6 +32,7 @@ pub use super::routing_rule_items::Entity as RoutingRuleItems;
 pub use super::routing_rules::Entity as RoutingRules;
 pub use super::saved_views::Entity as SavedViews;
 pub use super::sessions::Entity as Sessions;
+pub use super::sidebar_preferences::Entity as SidebarPreferences;
 pub use super::task_decisions::Entity as TaskDecisions;
 pub use super::task_thread_records::Entity as TaskThreadRecords;
 pub use super::time_entries::Entity as TimeEntries;

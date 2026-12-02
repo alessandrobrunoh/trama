@@ -46,6 +46,7 @@ pub mod routing_rule_items;
 pub mod routing_rules;
 pub mod saved_views;
 pub mod sessions;
+pub mod sidebar_preferences;
 pub mod task_decisions;
 pub mod task_thread_records;
 pub mod time_entries;

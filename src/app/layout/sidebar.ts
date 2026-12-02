@@ -25,15 +25,23 @@ import {
   LucidePlus,
   LucideSearch,
   LucideSettings,
+  LucideSlidersHorizontal,
   LucideUserRound,
   LucideX,
   type LucideIcon,
 } from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmContextMenuImports } from '@spartan-ng/helm/context-menu';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSidebarImports, HlmSidebarService } from '@spartan-ng/helm/sidebar';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { SharedProjectsStore } from '../core/stores/shared-projects.store';
+import { SidebarPrefsStore } from '../core/stores/sidebar-prefs.store';
+import {
+  SIDEBAR_SECTION_LABELS,
+  isSidebarSection,
+  visibleRows,
+} from '../core/stores/sidebar-prefs.model';
 import { NotificationsStore } from '../core/stores/notifications.store';
 import { TimeEntriesStore } from '../core/stores/time-entries.store';
 import { TramaStore } from '../core/stores/trama.store';
@@ -46,7 +54,7 @@ import { SettingsSidebar } from '../features/settings/settings-sidebar';
 import { settingsSectionOfUrl } from '../features/settings/settings-nav';
 import { ago } from '../shared/ago';
 import { queryItems } from '../core/query';
-import type { Project, SavedView } from '../core/contracts/domain';
+import type { Project, SavedView, SidebarSection } from '../core/contracts/domain';
 import {
   SIDEBAR_ALSO_ACTIVE,
   SIDEBAR_MAIN_NAV,
@@ -73,6 +81,7 @@ import {
     LucideDynamicIcon,
     HlmSidebarImports,
     HlmDropdownMenuImports,
+    HlmContextMenuImports,
     HlmButtonImports,
     HlmTooltip,
     ActorAvatar,
@@ -139,15 +148,21 @@ import {
 
     <div hlmSidebarContent class="gap-0 p-0">
       <!-- Home, Inbox, Time, Ask -->
-      <ul class="flex flex-col gap-px px-2 py-1.5">
-        @for (item of mainNav(); track item.segment) {
-          <ng-container *ngTemplateOutlet="navRow; context: { $implicit: item }" />
-        }
-      </ul>
+      @if (mainNav().length) {
+        <ul class="flex flex-col gap-px px-2 py-1.5">
+          @for (item of mainNav(); track item.segment) {
+            <ng-container *ngTemplateOutlet="navRow; context: { $implicit: item }" />
+          }
+        </ul>
+      }
 
       <!-- WORKSPACE: Tasks, then Projects and Views -->
       <div class="border-sidebar-border flex flex-col gap-px border-t px-2 pt-1 pb-1.5">
-        <div class="flex items-center gap-2 px-2 pt-3 pb-1.5">
+        <div
+          class="flex items-center gap-2 px-2 pt-3 pb-1.5"
+          [hlmContextMenuTrigger]="sectionMenu"
+          [hlmContextMenuTriggerData]="{ section: null }"
+        >
           <span class="text-muted-foreground font-mono text-[10px] leading-[1.3] tracking-[0.6px]">WORKSPACE</span>
           <span class="bg-border h-px flex-1" aria-hidden="true"></span>
         </div>
@@ -158,13 +173,18 @@ import {
         }
 
         <!-- Projects: glyph in the project colour, open task count on the right, "shared" for the ones placed here -->
+        @if (!prefs.isSectionHidden('projects')) {
         <ng-container
           *ngTemplateOutlet="subLabel; context: { $implicit: 'projects', label: 'PROJECTS', create: 'project', createLabel: 'New project' }"
         />
         @if (!ui.isFolded('projects')) {
           <ul class="flex flex-col gap-px">
             @for (r of projectRowsShown(); track r.key) {
-              <li class="group/proj relative">
+              <li
+                class="group/proj relative"
+                [hlmContextMenuTrigger]="projectMenu"
+                [hlmContextMenuTriggerData]="{ r: r }"
+              >
                 <a
                   [routerLink]="r.link"
                   routerLinkActive
@@ -194,7 +214,18 @@ import {
                 }
               </li>
             } @empty {
-              @if (store.can('member')) {
+              @if (hiddenProjectCount()) {
+                <!-- every project is hidden from the sidebar: say so, and offer the way back -->
+                <li>
+                  <button
+                    type="button"
+                    class="text-faint hover:text-foreground px-2.5 py-1 font-mono text-[11px]"
+                    (click)="ui.openModal('customize-sidebar')"
+                  >
+                    {{ hiddenProjectCount() }} hidden · show
+                  </button>
+                </li>
+              } @else if (store.can('member')) {
                 <li>
                   <button
                     type="button"
@@ -213,9 +244,10 @@ import {
             }
           </ul>
         }
+        }
 
         <!-- Views: saved views, icon by layout, matching count on the right -->
-        @if (!store.isGuest()) {
+        @if (!store.isGuest() && !prefs.isSectionHidden('views')) {
           <ng-container
             *ngTemplateOutlet="subLabel; context: { $implicit: 'views', label: 'VIEWS', create: 'view', createLabel: 'New view' }"
           />
@@ -250,12 +282,14 @@ import {
       </div>
 
       <!-- Shared with me: projects where the person is a guest and has not placed them in a workspace -->
-      @if (shared.unplaced().length || hiddenShared().length) {
+      @if ((shared.unplaced().length || hiddenShared().length) && !prefs.isSectionHidden('shared')) {
         <div class="border-sidebar-border flex flex-col gap-px border-t px-2 pt-2.5 pb-1.5">
           <button
             type="button"
             class="text-faint hover:text-muted-foreground focus-visible:ring-sidebar-ring flex items-center text-start font-mono text-[10px] leading-[1.3] outline-hidden focus-visible:ring-2"
             [attr.aria-expanded]="!ui.isFolded('shared')"
+            [hlmContextMenuTrigger]="sectionMenu"
+            [hlmContextMenuTriggerData]="{ section: 'shared' }"
             (click)="ui.toggleFolded('shared')"
           >
             SHARED WITH ME
@@ -290,8 +324,12 @@ import {
 
     <!-- footer: agent connector card, then the user row -->
     <div hlmSidebarFooter class="gap-0 p-0 pb-[env(safe-area-inset-bottom)]">
-      @if (!store.isGuest()) {
-        <div class="border-sidebar-border flex flex-col gap-2 border-t px-3.5 py-2.5">
+      @if (!store.isGuest() && !prefs.isSectionHidden('agent')) {
+        <div
+          class="border-sidebar-border flex flex-col gap-2 border-t px-3.5 py-2.5"
+          [hlmContextMenuTrigger]="sectionMenu"
+          [hlmContextMenuTriggerData]="{ section: 'agent' }"
+        >
           <a
             [routerLink]="['/', slug(), 'connect']"
             class="bg-secondary border-border text-foreground hover:border-border-strong focus-visible:ring-sidebar-ring flex items-center gap-2 border px-2 py-1.5 text-[12.5px] leading-[1.3] outline-hidden focus-visible:ring-2"
@@ -347,7 +385,11 @@ import {
 
     <!-- mono section label ("PROJECTS") with its "+" action at the right; the label folds the list -->
     <ng-template #subLabel let-id let-label="label" let-create="create" let-createLabel="createLabel">
-      <div class="flex items-center px-2 pt-2.5 pb-1">
+      <div
+        class="flex items-center px-2 pt-2.5 pb-1"
+        [hlmContextMenuTrigger]="sectionMenu"
+        [hlmContextMenuTriggerData]="{ section: id }"
+      >
         <button
           type="button"
           class="text-faint hover:text-muted-foreground focus-visible:ring-sidebar-ring flex flex-1 items-center text-start font-mono text-[10px] leading-[1.3] outline-hidden focus-visible:ring-2"
@@ -480,7 +522,7 @@ import {
 
     <!-- one nav row (30px): icon, label, count; the row of the current page is lit -->
     <ng-template #navRow let-item>
-      <li>
+      <li [hlmContextMenuTrigger]="sectionMenu" [hlmContextMenuTriggerData]="{ section: item.segment }">
         <a
           [routerLink]="['/', slug(), item.segment]"
           [class]="isNavActive(item.segment) ? rowOn : rowOff"
@@ -495,6 +537,46 @@ import {
           }
         </a>
       </li>
+    </ng-template>
+
+    <!-- right-click on a project row: open it, hide it from the sidebar, or customize the sidebar -->
+    <ng-template #projectMenu let-r="r">
+      <hlm-dropdown-menu class="w-56">
+        <hlm-dropdown-menu-group>
+          <button hlmDropdownMenuItem (triggered)="go(r.link)">
+            <svg [lucideIcon]="arrowUpRight" [size]="14"></svg>
+            Open
+          </button>
+          <button hlmDropdownMenuItem (triggered)="prefs.setProjectHidden(r.project.id, true)">
+            <svg [lucideIcon]="eyeOffIcon" [size]="14"></svg>
+            Hide from sidebar
+          </button>
+        </hlm-dropdown-menu-group>
+        <hlm-dropdown-menu-separator />
+        <button hlmDropdownMenuItem (triggered)="ui.openModal('customize-sidebar')">
+          <svg [lucideIcon]="slidersIcon" [size]="14"></svg>
+          Customize sidebar…
+        </button>
+      </hlm-dropdown-menu>
+    </ng-template>
+
+    <!-- right-click on a nav row or a section label: hide that section, or customize the sidebar -->
+    <ng-template #sectionMenu let-section="section">
+      <hlm-dropdown-menu class="w-56">
+        @if (hideableSection(section); as s) {
+          <hlm-dropdown-menu-group>
+            <button hlmDropdownMenuItem (triggered)="prefs.setSectionHidden(s, true)">
+              <svg [lucideIcon]="eyeOffIcon" [size]="14"></svg>
+              Hide {{ sectionLabels[s] }}
+            </button>
+          </hlm-dropdown-menu-group>
+          <hlm-dropdown-menu-separator />
+        }
+        <button hlmDropdownMenuItem (triggered)="ui.openModal('customize-sidebar')">
+          <svg [lucideIcon]="slidersIcon" [size]="14"></svg>
+          Customize sidebar…
+        </button>
+      </hlm-dropdown-menu>
     </ng-template>
 
     <!-- menus -->
@@ -533,6 +615,7 @@ import {
 export class AppSidebar {
   protected readonly ui = inject(UiStore);
   protected readonly shared = inject(SharedProjectsStore);
+  protected readonly prefs = inject(SidebarPrefsStore);
   protected readonly notifications = inject(NotificationsStore);
   protected readonly store = inject(TramaStore);
   protected readonly session = inject(SessionStore);
@@ -555,12 +638,26 @@ export class AppSidebar {
   protected readonly chevronDown = LucideChevronDown;
   protected readonly arrowUpRight = LucideArrowUpRight;
 
-  /** Home, Inbox, Time, Ask; a guest does not get Ask. */
-  protected readonly mainNav = computed(() => navForRole(SIDEBAR_MAIN_NAV, this.store.isGuest()));
+  protected readonly slidersIcon = LucideSlidersHorizontal;
+  protected readonly sectionLabels = SIDEBAR_SECTION_LABELS;
+
+  /** Home, Inbox, Time, Ask; a guest does not get Ask. Rows the person hid are left out. */
+  protected readonly mainNav = computed(() =>
+    this.shown(navForRole(SIDEBAR_MAIN_NAV, this.store.isGuest())),
+  );
   /** Tasks, under the WORKSPACE rule. */
   protected readonly workspaceNav = computed(() =>
-    navForRole(SIDEBAR_WORKSPACE_NAV, this.store.isGuest()),
+    this.shown(navForRole(SIDEBAR_WORKSPACE_NAV, this.store.isGuest())),
   );
+  private shown(items: NavItem[]): NavItem[] {
+    return items.filter(
+      (item) => !isSidebarSection(item.segment) || !this.prefs.isSectionHidden(item.segment),
+    );
+  }
+  /** The section a right-click menu can hide, if `id` names one (the WORKSPACE rule names none). */
+  protected hideableSection(id: string | null): SidebarSection | null {
+    return id && isSidebarSection(id) ? id : null;
+  }
 
   /** The first path segment of the current URL (`tasks` for `/acme/tasks/UNPR-1`). */
   private readonly section = computed(() => {
@@ -581,8 +678,16 @@ export class AppSidebar {
     return segs[1] === 'views' ? (segs[2] ?? '') : '';
   });
 
+  /** The project rows the person has not hidden from the sidebar. */
+  private readonly projectRows = computed<ProjectRow[]>(() =>
+    visibleRows(this.allProjectRows(), this.prefs.hiddenProjects()),
+  );
+  /** Projects the person hid from the sidebar (still in search and on the Projects page). */
+  protected readonly hiddenProjectCount = computed(
+    () => this.allProjectRows().length - this.projectRows().length,
+  );
   /** Own active projects (with their open task count), then the shared ones placed in this workspace. */
-  private readonly projectRows = computed<ProjectRow[]>(() => {
+  private readonly allProjectRows = computed<ProjectRow[]>(() => {
     const byProject = this.store.issuesByProject();
     const slug = this.slug();
     const own = this.store

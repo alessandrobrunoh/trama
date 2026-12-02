@@ -4,17 +4,28 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use trama_auth::{Ctx, Gate, Routes};
-use trama_contracts::identity::{Favorite, FavoriteType};
+use trama_contracts::identity::{Favorite, FavoriteType, SidebarPreferences, SidebarSection};
 use trama_contracts::roles::LegacyRole;
 use trama_core::{ApiJson, AppError, AppState};
 use utoipa::OpenApi;
 
 use crate::schemas::{AddFavoriteDto, favorite};
 use crate::service;
+use crate::sidebar::{self, UpdateSidebarDto};
 
 /// OpenAPI document of this module.
 #[derive(OpenApi)]
-#[openapi(paths(list, add, remove), components(schemas(AddFavoriteDto, Favorite, FavoriteType)))]
+#[openapi(
+    paths(list, add, remove, get_sidebar, update_sidebar),
+    components(schemas(
+        AddFavoriteDto,
+        Favorite,
+        FavoriteType,
+        UpdateSidebarDto,
+        SidebarPreferences,
+        SidebarSection
+    ))
+)]
 pub struct ApiDoc;
 
 /// `@RequireUser()` on the controller: favorites are personal, so agent tokens get 403.
@@ -30,6 +41,8 @@ pub fn router() -> Routes {
             PERSONAL.roles(LegacyRole::Viewer),
             remove,
         )
+        .get("/w/{slug}/sidebar", PERSONAL, get_sidebar)
+        .put("/w/{slug}/sidebar", PERSONAL.roles(LegacyRole::Viewer), update_sidebar)
 }
 
 /// The caller's id; routes behind `require_user` always have one.
@@ -110,4 +123,48 @@ async fn remove(
         .ok_or_else(|| AppError::bad_request("Validation failed (enum string is expected)"))?;
     service::remove(&state, &ctx.workspace.id, user_id(&ctx)?, kind, &subject_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What the caller hides from their sidebar in this workspace.
+#[utoipa::path(
+    get,
+    path = "/api/w/{slug}/sidebar",
+    tag = "favorites",
+    params(("slug" = String, Path, description = "Workspace slug")),
+    responses(
+        (status = 200, description = "The caller's sidebar preferences; empty lists until changed", body = SidebarPreferences),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Agent tokens have no sidebar"),
+        (status = 404, description = "Unknown workspace, or not a member"),
+    )
+)]
+async fn get_sidebar(
+    ctx: Ctx,
+    State(state): State<AppState>,
+) -> Result<Json<SidebarPreferences>, AppError> {
+    Ok(Json(sidebar::get(&state, &ctx.workspace.id, user_id(&ctx)?).await?))
+}
+
+/// Replaces the hidden projects and/or sections; a field left out keeps its stored list.
+#[utoipa::path(
+    put,
+    path = "/api/w/{slug}/sidebar",
+    tag = "favorites",
+    params(("slug" = String, Path, description = "Workspace slug")),
+    request_body = UpdateSidebarDto,
+    responses(
+        (status = 200, description = "The saved sidebar preferences", body = SidebarPreferences),
+        (status = 400, description = "Invalid body"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Agent tokens have no sidebar"),
+        (status = 404, description = "Unknown workspace, or not a member"),
+    )
+)]
+async fn update_sidebar(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    ApiJson(dto): ApiJson<UpdateSidebarDto>,
+) -> Result<Json<SidebarPreferences>, AppError> {
+    let change = dto.validate()?;
+    Ok(Json(sidebar::update(&state, &ctx.workspace.id, user_id(&ctx)?, change).await?))
 }
