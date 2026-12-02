@@ -49,6 +49,14 @@ pub struct WorkspaceSettings {
     pub roles: Vec<WorkspaceRole>,
     /// Scale offered for issue estimates.
     pub estimate_scale: EstimateScale,
+    /// Tasks created through the API need at least one label, and an edit cannot remove the
+    /// last one. Tasks that already lack a label stay valid until someone removes one.
+    #[serde(default)]
+    pub require_label: bool,
+    /// Tasks created through the API need an estimate, and an edit cannot clear it. Ignored
+    /// while `estimateScale` is `none`.
+    #[serde(default)]
+    pub require_estimate: bool,
     /// First day of the week.
     pub week_start: WeekStart,
     /// IANA time zone used to display dates, or `auto` to follow each person's browser.
@@ -75,6 +83,8 @@ pub fn default_workspace_settings() -> WorkspaceSettings {
     WorkspaceSettings {
         roles: fresh_workspace_roles(),
         estimate_scale: EstimateScale::Fibonacci,
+        require_label: false,
+        require_estimate: false,
         week_start: WeekStart::Monday,
         time_zone: "auto".to_owned(),
         icon_color: None,
@@ -89,6 +99,8 @@ pub fn default_workspace_settings() -> WorkspaceSettings {
 const TYPED_KEYS: &[&str] = &[
     "roles",
     "estimateScale",
+    "requireLabel",
+    "requireEstimate",
     "weekStart",
     "timeZone",
     "iconColor",
@@ -122,6 +134,8 @@ pub fn resolve_workspace_settings(raw: &Value) -> WorkspaceSettings {
         estimate_scale: text("estimateScale")
             .and_then(EstimateScale::parse)
             .unwrap_or(defaults.estimate_scale),
+        require_label: r.get("requireLabel").and_then(Value::as_bool).unwrap_or(false),
+        require_estimate: r.get("requireEstimate").and_then(Value::as_bool).unwrap_or(false),
         week_start: text("weekStart").and_then(WeekStart::parse).unwrap_or(defaults.week_start),
         time_zone: text("timeZone").map_or(defaults.time_zone, ToOwned::to_owned),
         icon_color: text("iconColor").map(ToOwned::to_owned),
@@ -264,5 +278,15 @@ mod tests {
         assert_eq!(out["statuses"]["projectHealth"][0]["type"], "on_track");
         assert_eq!(out["roles"][0]["grants"][0], "projects:view");
         assert_eq!(resolve_workspace_settings(&Value::Null), default_workspace_settings());
+    }
+
+    #[test]
+    fn task_rules_default_off_and_ignore_non_booleans() {
+        let off = serde_json::to_value(resolve_workspace_settings(&json!({}))).unwrap();
+        assert_eq!((&off["requireLabel"], &off["requireEstimate"]), (&json!(false), &json!(false)));
+        let on = resolve_workspace_settings(&json!({ "requireLabel": true, "requireEstimate": 1 }));
+        assert!(on.require_label);
+        assert!(!on.require_estimate);
+        assert!(on.extra.get("requireLabel").is_none());
     }
 }

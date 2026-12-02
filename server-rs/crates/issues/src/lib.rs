@@ -7,8 +7,8 @@
 //! | `GET /api/w/{slug}/tasks` | filters `kind`, `status`, `assigneeId`, `projectId`, `milestoneId`, `q`, `priority` (comma-separated), `open`, `limit` (1 to 500) |
 //! | `GET /api/w/{slug}/tasks/{idOrKey}` | by id, key or a previous key; `artifactCount` for callers who can read artifacts |
 //! | `GET /api/w/{slug}/tasks/{idOrKey}/context` | JSON, or the markdown briefing with `?format=markdown` / `Accept: text/markdown` |
-//! | `POST /api/w/{slug}/tasks` | 201; needs `createIssues` |
-//! | `PATCH /api/w/{slug}/tasks/{idOrKey}` | `null` clears a clearable field |
+//! | `POST /api/w/{slug}/tasks` | 201; needs `createIssues`; the workspace's [`rules`] |
+//! | `PATCH /api/w/{slug}/tasks/{idOrKey}` | `null` clears a clearable field; the workspace's [`rules`] |
 //! | `DELETE /api/w/{slug}/tasks/{idOrKey}` | 204; needs `deleteIssues` |
 //! | `POST /api/w/{slug}/tasks/bulk` | 200; one patch for up to 100 tasks, all or nothing |
 //! | `POST /api/w/{slug}/tasks/bulk-delete` | 200 `{ deleted }`; needs `deleteIssues` |
@@ -47,6 +47,7 @@ mod hierarchy;
 pub mod keys;
 pub mod router;
 pub mod rows;
+pub mod rules;
 pub mod schemas;
 pub mod service;
 pub mod thread_link;
