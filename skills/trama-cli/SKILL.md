@@ -140,7 +140,7 @@ Preview writes with `--dry-run` when the command supports it. Confirm the result
 ## Subtasks, estimates and time
 
 - A subtask is a task created with `trama sub <ID> "<title>"` or `--parent-id <key>`; subtasks nest to any depth and keep their own status. `trama task subtasks <key>` prints the whole tree (indented text in a terminal or with `-o table`, nested JSON when piped; `--depth 1` for direct children), and `trama task list --parent <key>` filters a normal list. The API has no parent filter, so both read the newest 500 tasks and warn when that limit is reached (narrow with `--project-id`).
-- `--estimate <points>` sets the estimate (use the scale from `trama workspace get`). Link a thread with `trama link`, not `--thread-url`: it refuses to replace a different thread.
+- `--estimate <points>` sets the estimate (use the scale from `trama workspace get`). When `trama workspace get` shows `settings.requireLabel` or `settings.requireEstimate` true, every new task (including `trama sub`, which takes `--label <id>` and `--estimate <points>`) needs at least one label and/or an estimate, and an update cannot remove the last label or clear the estimate; ask the person when a required value is unclear. Link a thread with `trama link`, not `--thread-url`: it refuses to replace a different thread.
 - `trama timer` is the signed-in person's own timer: `start [KEY]` (stops a running one), `status`, `stop`, `list [KEY]`, `add [KEY] --started-at … --ended-at …` (ISO-8601 with a zone) and `delete <entry id>`. Start it only when the user asks to track time. Custom tokens are refused.
 
 ## Errors and limits

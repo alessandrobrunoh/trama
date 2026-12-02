@@ -535,7 +535,7 @@
   "method": "POST",
   "path": "/tasks",
   "permission": "tasks:write",
-  "description": "Create a task; status defaults to backlog. Pass parentId to create a subtask (subtasks nest to any depth). Subject to per-token write caps. There is no team assignment.",
+  "description": "Create a task; status defaults to backlog. Pass parentId to create a subtask (subtasks nest to any depth). Subject to per-token write caps. There is no team assignment. When the workspace settings have requireLabel or requireEstimate on (get_workspace), the task needs at least one label and/or an estimate, or it is refused with 400 (the estimate rule is off on the none scale).",
   "params": {
    "title": "body string! Title",
    "body": "body string Markdown body",
@@ -558,7 +558,7 @@
   "method": "PATCH",
   "path": "/tasks/{idOrKey}",
   "permission": "tasks:write",
-  "description": "Partially update a task. Changing project re-keys it and keeps the previous key as an alias; kind changes classification only. duplicateOfId marks it a duplicate; parentId makes it a subtask (null: a root task); null clears estimate and threadUrl. There is no team assignment.",
+  "description": "Partially update a task. Changing project re-keys it and keeps the previous key as an alias; kind changes classification only. duplicateOfId marks it a duplicate; parentId makes it a subtask (null: a root task); null clears estimate and threadUrl. There is no team assignment. With requireLabel / requireEstimate on, removing the last label or clearing the estimate is refused with 400; a task that never had them can still be edited.",
   "params": {
    "idOrKey": "path string! Task id or key (e.g. CORA-142)",
    "title": "body string Title",
@@ -593,7 +593,7 @@
   "method": "POST",
   "path": "/tasks/bulk",
   "permission": "tasks:write",
-  "description": "Apply one patch to up to 100 tasks atomically (all or nothing, one transaction, events per task). Labels are added or removed, not replaced. Unknown tasks or references reject the whole request.",
+  "description": "Apply one patch to up to 100 tasks atomically (all or nothing, one transaction, events per task). Labels are added or removed, not replaced. Unknown tasks or references reject the whole request, and so does removing the last label of any task while the workspace has requireLabel on.",
   "params": {
    "ids": "body string[]! Task ids or keys (1-100)",
    "patch": "body object! Changes for every task: {status?, priority?, assigneeId? (null clears), projectId? (null clears), addLabels?, removeLabels?}"
