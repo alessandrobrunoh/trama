@@ -20,6 +20,7 @@ import { SearchDialog } from '../features/command/search-dialog';
 import { ConfirmDialog } from './confirm-dialog';
 import { AppSidebar } from './sidebar';
 import { ShortcutsDialog } from './shortcuts-dialog';
+import { SidebarCustomizeDialog } from './sidebar-customizer';
 import { TopBar } from './top-bar';
 import { MobileHeader } from './mobile-header';
 import { MobileNav } from './mobile-nav';
@@ -47,6 +48,7 @@ import { TramaLoader } from '../shared/trama-loader';
     TopBar,
     CommandPalette,
     ShortcutsDialog,
+    SidebarCustomizeDialog,
     ConfirmDialog,
     CreateDialog,
     SearchDialog,
@@ -106,6 +108,7 @@ import { TramaLoader } from '../shared/trama-loader';
     @defer (on idle) {
       <app-command-palette />
       <app-shortcuts-dialog />
+      <app-sidebar-customize-dialog />
       <app-create-dialog />
       <app-search-dialog />
       <app-confirm-dialog />

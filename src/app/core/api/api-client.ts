@@ -64,6 +64,7 @@ import type {
   ThreadDecision,
   ThreadRecord,
   SharedProject,
+  SidebarPreferences,
   PublicView,
   SavedView,
   User,
@@ -100,6 +101,8 @@ import type {
   EventsQuery,
   LoginInput,
   MeResponse,
+  OAuthApproveInput,
+  OAuthAuthorizeRequest,
   SearchResults,
   SignupInput,
   UpdateAgentInput,
@@ -370,6 +373,17 @@ export class ApiClient {
   };
 
   /**
+   * What the signed-in user hides from their sidebar in a workspace (private to them). `update`
+   * replaces each list it is given and keeps the others.
+   */
+  readonly sidebar = {
+    get: (slug: string) =>
+      this.get<SidebarPreferences>(`${this.w(slug)}/sidebar`, undefined, { quiet: true }),
+    update: (slug: string, change: Partial<Omit<SidebarPreferences, 'updatedAt'>>) =>
+      this.put<SidebarPreferences>(`${this.w(slug)}/sidebar`, change),
+  };
+
+  /**
    * The signed-in user's logins in other tools (GitHub, GitLab, Jira…), shared by all their workspaces.
    * `add` answers 409 when someone else already has the login.
    */
@@ -413,6 +427,22 @@ export class ApiClient {
     },
     remove: (slug: string, id: ID) => this.del(`${this.w(slug)}/tokens/${id}`),
     activity: (slug: string, id: ID) => this.get<TokenActivity>(`${this.w(slug)}/tokens/${id}/activity`),
+  };
+
+  /**
+   * The OAuth consent page (`/oauth/authorize`). `request` forwards the page's query string as is; a
+   * 400 may carry `redirectUrl` in `ApiError.body` (the error goes back to the client). `approve`
+   * returns where to send the browser.
+   */
+  readonly oauth = {
+    request: (query: string) =>
+      this.get<OAuthAuthorizeRequest>(
+        query ? `/oauth/authorize?${query}` : '/oauth/authorize',
+        undefined,
+        { quiet: true },
+      ),
+    approve: (slug: string, input: OAuthApproveInput) =>
+      this.post<{ redirectUrl: string }>(`${this.w(slug)}/oauth/authorize`, input, { quiet: true }),
   };
 
   // ───────────────────────── domain ─────────────────────────

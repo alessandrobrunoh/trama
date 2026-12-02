@@ -112,6 +112,12 @@ describe('groupMyTasks', () => {
     expect(groupOf(t, opts({ idleDays: 30 }))).toBe('in-progress');
     expect(groupOf(t, opts())).toBe('idle');
   });
+
+  it('keeps a task waiting for input with the started work', () => {
+    const t = task('asked', { status: 'waiting_input', updatedAt: iso(-20) });
+    expect(groupOf(t, opts({ activityAt: () => NOW - DAY }))).toBe('in-progress');
+    expect(groupOf(t, opts())).toBe('idle');
+  });
 });
 
 describe('countOpen', () => {

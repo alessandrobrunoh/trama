@@ -42,7 +42,7 @@ export function personRows(
       r.load += 1;
       r.points += i.estimate ?? 0;
       if (i.status === 'todo') r.todo += 1;
-      else if (i.status === 'in_progress') r.inProgress += 1;
+      else if (i.status === 'in_progress' || i.status === 'waiting_input') r.inProgress += 1;
       else r.inReview += 1;
       if (isRunning(i) && isStale(i)) r.stale += 1;
     }

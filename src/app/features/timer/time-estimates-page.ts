@@ -51,7 +51,7 @@ interface CurveRow {
   done: boolean;
 }
 
-const OPEN = new Set(['in_progress', 'in_review']);
+const OPEN = new Set(['in_progress', 'waiting_input', 'in_review']);
 
 /**
  * `/:workspace/timer/estimates` (v3 "28 · Time · Estimates"): what each estimate value really took.

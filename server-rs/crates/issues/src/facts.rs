@@ -7,17 +7,19 @@ use trama_contracts::common::{ActorRef, ActorType};
 /// `startedAt` and `completedAt` of an issue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatusFacts {
-    /// First time the issue entered `in_progress` / `in_review`; kept afterwards.
+    /// First time the issue entered a started type (`in_progress` / `waiting_input` /
+    /// `in_review`); kept afterwards.
     pub started_at: Option<DateTime<Utc>>,
     /// Set when the issue becomes done or canceled; cleared when it is reopened.
     pub completed_at: Option<DateTime<Utc>>,
 }
 
 /// Applies a move to the status of semantic type `to`: `startedAt` is set the first time the
-/// issue enters `in_progress` / `in_review` (and kept afterwards); `completedAt` is set when it
-/// becomes `done` or `canceled` and cleared when it is reopened.
+/// issue enters a started type (`in_progress` / `waiting_input` / `in_review`) and kept
+/// afterwards; `completedAt` is set when it becomes `done` or `canceled` and cleared when it is
+/// reopened.
 pub fn apply_status_facts(facts: &mut StatusFacts, to: &str, now: DateTime<Utc>) {
-    if matches!(to, "in_progress" | "in_review") && facts.started_at.is_none() {
+    if matches!(to, "in_progress" | "waiting_input" | "in_review") && facts.started_at.is_none() {
         facts.started_at = Some(now);
     }
     if matches!(to, "done" | "canceled") {
@@ -73,6 +75,13 @@ mod tests {
         apply_status_facts(&mut row, "in_progress", at(2));
         apply_status_facts(&mut row, "backlog", at(3));
         assert_eq!(row.started_at, Some(at(1)));
+    }
+
+    #[test]
+    fn waiting_input_counts_as_started() {
+        let mut row = StatusFacts::default();
+        apply_status_facts(&mut row, "waiting_input", at(4));
+        assert_eq!((row.started_at, row.completed_at), (Some(at(4)), None));
     }
 
     #[test]

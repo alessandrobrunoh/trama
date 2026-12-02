@@ -17,6 +17,7 @@ import { oneOf } from '../../../core/stores/storage';
 import { UiStore } from '../../../core/stores/ui.store';
 import { ThemeService, type ThemeMode } from '../../../core/theme/theme.service';
 import { Kbd } from '../../../shared/kbd';
+import { SidebarCustomizer } from '../../../layout/sidebar-customizer';
 import { AppSelect, type Option } from '../../create/form-kit';
 import { SECTION_KIT, type SegmentedOption } from './section-kit';
 
@@ -52,13 +53,13 @@ const BRANCH_LABELS: Record<BranchFormat, string> = {
 @Component({
   selector: 'app-preferences-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, AppSelect, Kbd, ...SECTION_KIT],
+  imports: [NgTemplateOutlet, AppSelect, Kbd, SidebarCustomizer, ...SECTION_KIT],
   host: { class: 'flex flex-col gap-9 leading-[normal]' },
   template: `
     <app-section-header
       flush
       title="Preferences"
-      description="How Trama looks and behaves for you. Only you see these; they stay in this browser."
+      description="How Trama looks and behaves for you. Only you see these; they stay in this browser, except the sidebar."
     />
 
     <app-settings-block title="Theme">
@@ -124,6 +125,14 @@ const BRANCH_LABELS: Record<BranchFormat, string> = {
           />
         </app-card-row>
       </app-settings-card>
+    </app-settings-block>
+
+    <app-settings-block
+      title="Sidebar"
+      caption="THIS WORKSPACE"
+      description="What your sidebar shows here. Saved to your account, so it follows you to every device; right-click the sidebar for the same choices."
+    >
+      <app-sidebar-customizer />
     </app-settings-block>
 
     <app-settings-block title="Working">

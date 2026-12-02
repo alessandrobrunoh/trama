@@ -13,19 +13,30 @@ Read `.trama` first (below). For the task `<ID>` (`TRM-128`, `TRM-128.3`):
 
 1. `trama show <ID> --json`: read the task, subtasks, decisions and record.
 2. Check `task.threadUrl`. If empty, use `DELTA_THREAD_URL`, or get the current ID from
-   `DELTA_CURRENT_THREAD_ID` / `delta thread tree`, then run
-   `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"` with `TRAMA_THREAD_URL_BASE` configured.
-   Do not guess the base URL; ask for the full URL/configuration if neither is available. Do not leave
-   the task unlinked when `/trama <ID>` starts work. If it already links this thread, do nothing. If it
-   links another thread, the command exits non-zero ("already linked"): ask the user, then
+   `DELTA_CURRENT_THREAD_ID` / `delta thread tree`. When organization sharing is authorized and a URL
+   is needed, run `delta thread share --visibility organization <THREAD_ID>` and link using the URL it
+   returns. Sharing exposes the thread and its files; never share without authorization and always
+   use organization visibility when sharing. If sharing fails because the repository belongs to a
+   different organization, stop and ask the user to resolve it. Do not guess the URL or base. Do not
+   leave the task unlinked when `/trama <ID>` starts work. If it already links this thread, do nothing.
+   If it links another thread, the command exits non-zero ("already linked"): ask the user, then
    `trama sub <ID> "<title>" --link` and continue on the new subtask.
-3. `trama status <ID> in-progress`: the only status you ever set. Never set `in_review` or `done`.
+   If the current Delta thread cannot be identified and linked, stop: do not change status, start a
+   timer, or implement the task until the link succeeds.
+3. `trama status <ID> in-progress`: the status you set when you start. While you wait for a person's
+   answer, `trama status <ID> waiting-input` (and back to `in-progress` when you resume). Never set
+   `in_review` or `done`.
 4. After each turn that edits files: `trama sync <ID> --summary "…" --files-from-git`.
 5. When you open a PR: `trama sync <ID> --pr <url>`.
 6. Before touching a file: `trama decisions --path <file>`.
 7. `trama sync` also sends your active minutes (`--minutes N`) as a suggested time entry for a person to accept.
 
-The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub --link` and `sync --all` read it when `--thread` is not given). If it is unset, ask the user once for the thread link. A bare `th_…` id needs `TRAMA_THREAD_URL_BASE`; otherwise pass the full http(s) URL.
+Use `DELTA_THREAD_URL` when set; otherwise get the current ID from `DELTA_CURRENT_THREAD_ID` or
+`delta thread tree`. If a URL is needed and organization sharing is authorized, use
+`delta thread share --visibility organization <THREAD_ID>` and pass its returned URL. A bare ID needs
+`TRAMA_THREAD_URL_BASE` so the CLI can form its URL. If neither a full URL nor a configured base is
+available, ask once and do not start the task until it is configured and linked. (`link`, `sub --link`
+and `sync --all` use the current thread.)
 
 ## Short verbs
 
@@ -35,7 +46,7 @@ The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub 
 | `trama ls --mine [--open]` | The signed-in person's open tasks. |
 | `trama link <id> [--thread <url-or-id>]` | Link the thread. Exits non-zero when the task already links a different one and prints the `trama sub` hint. |
 | `trama sub <id> <title> [--link] [--thread <url-or-id>]` | Create a subtask under `<id>` (same project and kind). `--link` links the thread to the new subtask. |
-| `trama status <id> <status>` | Set the status. Accepts `in-progress` and `in_progress`, and the workspace's status labels. Use it only for in progress. |
+| `trama status <id> <status>` | Set the status. Accepts `in-progress` and `in_progress`, and the workspace's status labels. Use it only for in progress and waiting input. |
 | `trama sync <id> [--summary TEXT\|--summary-file F\|--summary -] [--decision "TEXT@path,path"]... [--file PATH]... [--files-from-git] [--pr URL] [--minutes N] [--turns N] [--thread URL]` | Update the record. The summary replaces the old one; files merge in; decisions append. `--pr` takes a URL or `owner/repo#123`. |
 | `trama sync --all` | Sync every task linked to the current thread (`DELTA_THREAD_URL`). |
 | `trama decisions [--path FILE] [--issue ID] [--limit N]` | Past decisions, newest first: `KEY  text  (paths)`. A path matches a decision on that file, a directory prefix or a glob. |
@@ -131,7 +142,7 @@ Preview writes with `--dry-run` when the command supports it. Confirm the result
 ## Subtasks, estimates and time
 
 - A subtask is a task created with `trama sub <ID> "<title>"` or `--parent-id <key>`; subtasks nest to any depth and keep their own status. `trama task subtasks <key>` prints the whole tree (indented text in a terminal or with `-o table`, nested JSON when piped; `--depth 1` for direct children), and `trama task list --parent <key>` filters a normal list. The API has no parent filter, so both read the newest 500 tasks and warn when that limit is reached (narrow with `--project-id`).
-- `--estimate <points>` sets the estimate (use the scale from `trama workspace get`). Link a thread with `trama link`, not `--thread-url`: it refuses to replace a different thread.
+- `--estimate <points>` sets the estimate (use the scale from `trama workspace get`). When `trama workspace get` shows `settings.requireLabel` or `settings.requireEstimate` true, every new task (including `trama sub`, which takes `--label <id>` and `--estimate <points>`) needs at least one label and/or an estimate, and an update cannot remove the last label or clear the estimate; ask the person when a required value is unclear. Link a thread with `trama link`, not `--thread-url`: it refuses to replace a different thread.
 - `trama timer` is the signed-in person's own timer: `start [KEY]` (stops a running one), `status`, `stop`, `list [KEY]`, `add [KEY] --started-at … --ended-at …` (ISO-8601 with a zone) and `delete <entry id>`. Start it only when the user asks to track time. Custom tokens are refused.
 
 ## Errors and limits

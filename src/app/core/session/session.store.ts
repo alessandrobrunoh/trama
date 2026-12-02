@@ -181,9 +181,14 @@ export class SessionStore {
   /** `/<last used or first workspace>/<home view>`, or `/new-workspace` when there is none. */
   defaultWorkspaceUrl(): string {
     const list = this._workspaces();
-    const last = readJson<{ lastSlug: string }>(LAST_WORKSPACE_KEY)?.lastSlug;
+    const last = this.lastWorkspaceSlug();
     const target = list.find((w) => w.slug === last) ?? list[0];
     return target ? `/${target.slug}/${this.preferences.homeView()}` : '/new-workspace';
+  }
+
+  /** Slug of the workspace this browser opened last, if any. */
+  lastWorkspaceSlug(): string | null {
+    return readJson<{ lastSlug: string }>(LAST_WORKSPACE_KEY)?.lastSlug ?? null;
   }
 
   /**

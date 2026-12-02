@@ -266,7 +266,7 @@ pub async fn list<C: ConnectionTrait>(
         if filter.open {
             query = query.filter(issues::Column::Status.is_in(status_ids_for_types(
                 &catalog,
-                &["backlog", "todo", "in_progress", "in_review"],
+                &["backlog", "todo", "in_progress", "waiting_input", "in_review"],
             )));
         }
     }

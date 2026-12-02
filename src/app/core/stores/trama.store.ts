@@ -88,6 +88,9 @@ import {
   roleCanWrite,
   roleHasAdminPower,
   roleHasCapability,
+  TASK_RULE_MESSAGES,
+  taskRuleRefusals,
+  taskRules,
 } from '../contracts/domain';
 import { uploadIdsIn } from '../upload-url';
 import { setDisplayTimeZone } from '../format';
@@ -443,6 +446,8 @@ export class TramaStore {
   readonly settings = computed<WorkspaceSettings>(() => resolveWorkspaceSettings(this._workspace()?.settings));
   /** Scale used by the estimate pickers (`estimateOptions(scale)` in core/estimates.ts). */
   readonly estimateScale = computed(() => this.settings().estimateScale);
+  /** What a new task must carry here (`requireLabel` / `requireEstimate`); the API enforces the same. */
+  readonly taskRules = computed(() => taskRules(this.settings()));
   /** IANA zone to display dates in, or `undefined` to follow the browser. */
   readonly timeZone = computed(() => {
     const tz = this.settings().timeZone;
@@ -815,6 +820,12 @@ export class TramaStore {
   private async patchIssue(id: ID, patch: UpdateIssueInput): Promise<Issue | undefined> {
     const current = this.issueById().get(id);
     if (!current) return undefined;
+    // Refuse what the API would refuse before painting it, so the change does not flash and roll back.
+    const refusals = taskRuleRefusals(this.taskRules(), current, patch);
+    if (refusals.length) {
+      this.notifier.error('Could not update task', { description: refusals.join('. ') });
+      return undefined;
+    }
     const tx = this.tx();
     tx.patch(this._issues, id, this.issueOptimistic(current, patch));
     return this.write('update task', (s) => this.api.issues.update(s, id, patch), {
@@ -846,6 +857,20 @@ export class TramaStore {
   async bulkUpdateIssues(ids: readonly ID[], patch: BulkIssuePatch): Promise<boolean> {
     const targets = ids.flatMap((id) => this.issueById().get(id) ?? []);
     if (!targets.length) return false;
+    if (patch.removeLabels?.length) {
+      const remove = patch.removeLabels;
+      const stripped = targets.filter((t) =>
+        taskRuleRefusals(this.taskRules(), t, {
+          labels: [...t.labels, ...(patch.addLabels ?? [])].filter((l) => !remove.includes(l)),
+        }).length,
+      );
+      if (stripped.length) {
+        this.notifier.error('Could not update tasks', {
+          description: `${TASK_RULE_MESSAGES.labelKept} (${stripped.map((t) => t.key).join(', ')})`,
+        });
+        return false;
+      }
+    }
     const tx = this.tx();
     for (const current of targets) {
       const local: UpdateIssueInput = {};

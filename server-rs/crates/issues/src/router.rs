@@ -14,12 +14,14 @@ use trama_contracts::issues::{
     is_plan_artifact,
 };
 use trama_contracts::roles::{Capability, TokenScope};
+use trama_contracts::settings::resolve_workspace_settings;
 use trama_core::{ApiJson, AppError, AppState};
 use trama_uploads::schemas::artifact_view;
 use utoipa::OpenApi;
 
 use crate::briefing::render_issue_briefing;
 use crate::rows::present;
+use crate::rules::TaskRules;
 use crate::schemas::{
     BulkDeleteIssuesDto, BulkDeleteResult, BulkIssuePatchDto, BulkUpdateIssuesDto, ContextFormat,
     ContextQuery, CreateIssueDto, ListIssuesQuery, UpdateIssueDto,
@@ -198,7 +200,7 @@ async fn list(
     request_body = BulkUpdateIssuesDto,
     responses(
         (status = 200, description = "The updated tasks", body = [Issue]),
-        (status = 400, description = "Invalid body or reference"),
+        (status = 400, description = "Invalid body or reference, or a task would lose its last required label"),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "No right to edit tasks, or a project outside the caller's projects"),
         (status = 404, description = "Unknown workspace, or an unknown task"),
@@ -212,6 +214,11 @@ async fn bulk_update(
 ) -> Result<Json<Vec<Issue>>, AppError> {
     let (ids, patch) = dto.validate()?;
     let rows = service::get_many(&state.db, &ctx.workspace.id, &ids).await?;
+    task_rules(&ctx).check_bulk(
+        &rows,
+        patch.add_labels.as_deref().unwrap_or_default(),
+        patch.remove_labels.as_deref().unwrap_or_default(),
+    )?;
     let updated = service::update_many(&state, &ctx.workspace.id, &actor, rows, patch).await?;
     let mut issues: Vec<Issue> = updated.iter().map(present).collect();
     service::hide_invisible_parents(&state.db, &ctx.workspace.id, &mut issues).await?;
@@ -394,7 +401,7 @@ async fn context(
     request_body = CreateIssueDto,
     responses(
         (status = 201, description = "The new task", body = Issue),
-        (status = 400, description = "Invalid body or reference"),
+        (status = 400, description = "Invalid body or reference, or a label or estimate the workspace requires is missing"),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "No right to create tasks, or a project outside the caller's projects"),
         (status = 404, description = "Unknown workspace, or an unknown parent task"),
@@ -407,6 +414,7 @@ async fn create(
     ApiJson(dto): ApiJson<CreateIssueDto>,
 ) -> Result<(StatusCode, Json<Issue>), AppError> {
     let input = dto.validate()?;
+    task_rules(&ctx).check_new(input.labels.as_deref(), input.estimate)?;
     let row = service::create(&state, &ctx.workspace.id, &actor, input).await?;
     let issue = service::present_visible(&state.db, &ctx.workspace.id, &row).await?;
     Ok((StatusCode::CREATED, Json(issue)))
@@ -425,7 +433,7 @@ async fn create(
     request_body = UpdateIssueDto,
     responses(
         (status = 200, description = "The task after the change", body = Issue),
-        (status = 400, description = "Invalid body, reference or hierarchy"),
+        (status = 400, description = "Invalid body, reference or hierarchy, or the edit removes a label or estimate the workspace requires"),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "A project outside the caller's projects"),
         (status = 404, description = "Unknown workspace, task or parent task"),
@@ -450,8 +458,18 @@ async fn update_task(
     dto: UpdateIssueDto,
 ) -> Result<Json<Issue>, AppError> {
     let patch = dto.validate()?;
+    let rules = task_rules(ctx);
+    if !rules.is_off() && (patch.labels.is_some() || patch.estimate.is_some()) {
+        let current = service::get(&state.db, &ctx.workspace.id, id_or_key).await?;
+        rules.check_edit(&current, &patch)?;
+    }
     let row = service::update(state, &ctx.workspace.id, actor, id_or_key, patch).await?;
     Ok(Json(service::present_visible(&state.db, &ctx.workspace.id, &row).await?))
+}
+
+/// The workspace's [`TaskRules`] (from its settings).
+fn task_rules(ctx: &Ctx) -> TaskRules {
+    TaskRules::of(&resolve_workspace_settings(&ctx.workspace.settings))
 }
 
 /// Deletes a task: its children become root tasks, its comments go with it. Needs the

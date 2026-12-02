@@ -17,6 +17,8 @@ import { SyncStatus } from './sync-status';
 
 const MAX_BACKOFF_MS = 30_000;
 const EVENT_REFETCH_DEBOUNCE_MS = 300;
+/** Live events about one person's own data, which never change the workspace snapshot. */
+const PERSONAL_ENTITIES: ReadonlySet<string> = new Set(['favorite', 'sidebar', 'notification']);
 
 @Injectable({ providedIn: 'root' })
 export class LiveSync {
@@ -128,8 +130,9 @@ export class LiveSync {
       this.incoming.next(event as LiveEvent);
       // Loaded comment threads are not part of the snapshot.
       if (event.entity) this.trama.handleLiveEvent({ entity: event.entity, type: event.type as LiveEvent['type'] });
-      // Favorites and notifications belong to one person: they never change the workspace snapshot.
-      if (event.entity !== 'favorite' && event.entity !== 'notification')
+      // Favorites, sidebar preferences and notifications belong to one person: they never change
+      // the workspace snapshot.
+      if (!PERSONAL_ENTITIES.has(event.entity ?? ''))
         this.trama.scheduleRefetch(EVENT_REFETCH_DEBOUNCE_MS);
     };
     source.onerror = () => {

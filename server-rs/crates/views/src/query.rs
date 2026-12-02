@@ -73,7 +73,16 @@ const ISSUE_FIELDS: &[(&str, FieldSpec)] = &[
     ("kind", enum_of(&["incident", "security", "bug", "feature", "tech_debt", "feedback", "idea"])),
     (
         "status",
-        enum_of(&["draft", "backlog", "todo", "in_progress", "in_review", "done", "canceled"]),
+        enum_of(&[
+            "draft",
+            "backlog",
+            "todo",
+            "in_progress",
+            "waiting_input",
+            "in_review",
+            "done",
+            "canceled",
+        ]),
     ),
     ("assigneeId", reference(RefKind::User)),
     ("priority", enum_of(PRIORITIES)),

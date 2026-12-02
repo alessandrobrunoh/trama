@@ -154,6 +154,8 @@ pub enum PathPattern {
     PublicView,
     /// `^/api/w/[^/]+/(tokens|agents)/?$`
     Credentials,
+    /// `^/api/oauth/register/?$`
+    OAuthRegister,
     /// `^/api(/|$)`
     Api,
 }
@@ -176,6 +178,7 @@ impl PathPattern {
                 matches!(segs.as_slice(), ["invites", t] | ["invites", t, "accept"] if named(t))
             }
             Self::PublicView => matches!(segs.as_slice(), ["public", "views", t] if named(t)),
+            Self::OAuthRegister => segs == ["oauth", "register"],
             Self::Credentials => {
                 matches!(segs.as_slice(), ["w", slug, "tokens" | "agents"] if named(slug))
             }
@@ -211,6 +214,14 @@ pub fn rate_limit_rules(config: &RateLimitConfig) -> (Vec<RateLimitRule>, RateLi
             Some(Method::POST),
             PathPattern::Credentials,
             config.credentials_per_hour,
+            HOUR,
+        ),
+        // anyone can register an OAuth client, like anyone can sign up
+        rule(
+            "oauth-register",
+            Some(Method::POST),
+            PathPattern::OAuthRegister,
+            config.signup_per_hour,
             HOUR,
         ),
     ];
@@ -376,6 +387,8 @@ mod tests {
         assert!(PathPattern::PublicView.matches("/api/public/views/abc"));
         assert!(PathPattern::Credentials.matches("/api/w/acme/agents"));
         assert!(!PathPattern::Credentials.matches("/api/w/acme/agents/1"));
+        assert!(PathPattern::OAuthRegister.matches("/api/oauth/register"));
+        assert!(!PathPattern::OAuthRegister.matches("/api/oauth/token"));
         assert!(PathPattern::Api.matches("/api"));
         assert!(PathPattern::Api.matches("/api/x"));
         assert!(!PathPattern::Api.matches("/apix"));

@@ -356,7 +356,7 @@ export class InboxPage {
     const issue = e.issue;
     if (!issue) return;
     const prev = issue.status;
-    const name = resolveStatusEntry(this.store.settings().statuses.issue, 'in_review')?.name ?? 'In Review / Waiting Input';
+    const name = resolveStatusEntry(this.store.settings().statuses.issue, 'in_review')?.name ?? 'In Review';
     if (await this.store.updateIssue(issue.id, { status: 'in_review' })) {
       this.notifier.success(`${issue.key} → ${name}`, {
         action: { label: 'Undo', run: () => void this.store.updateIssue(issue.id, { status: prev }) },

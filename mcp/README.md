@@ -28,13 +28,31 @@ cd mcp && TRAMA_API_URL=http://localhost:3000/api cargo run   # local, listens o
 | `MCP_MAX_OUTPUT_BYTES` | `200000` | tool output beyond this is truncated |
 | `MCP_UPSTREAM_TIMEOUT_SECS` | `30` | per API call |
 | `TRAMA_MCP_PROFILE` | `core` | tool set listed to clients: `core` (task-oriented) or `full` (every catalog tool); see [Tool profiles](#tool-profiles) |
+| `MCP_PUBLIC_URL` | derived per request | public URL of the endpoint (`https://<host>/mcp`), announced in the OAuth metadata; without it the forwarded host and protocol of the reverse proxy are used |
+| `TRAMA_OAUTH_ISSUER` | origin of the public URL | the OAuth authorization server: the Trama web app origin (`APP_URL` of the API). Set it when the MCP server has another origin, e.g. `http://localhost:4300` in development |
 
 ## Connect a client
+
+**Sign in (OAuth).** Add the URL alone and the client signs in: it gets the `401` with
+`WWW-Authenticate: Bearer resource_metadata="https://<host>/.well-known/oauth-protected-resource/mcp"`, reads that
+document (RFC 9728) to find the Trama authorization server, registers itself (RFC 7591) and opens the consent page,
+where the person picks the workspace and the access (`read`, `write` or `admin`). The token it receives is an ordinary
+API token acting as that person, refreshed by the client and listed (and revocable) in Settings → API tokens under the
+client's name. This is what "automatic detection" in Delta.dev, Claude and other clients uses.
+
+```bash
+claude mcp add --transport http trama https://trama.alessandrobrunoh.it/mcp
+```
+
+**API key.** Bearer keys keep working, and are what `--stdio` and several-workspace connections use:
 
 ```bash
 claude mcp add --transport http trama https://trama.alessandrobrunoh.it/mcp \
   --header "Authorization: Bearer trm_…"
 ```
+
+The reverse proxy must send `/.well-known/oauth-protected-resource*` to this server and
+`/.well-known/oauth-authorization-server` to the API (the Caddy and Traefik setups in this repository do).
 
 Streamable HTTP, stateless (`POST /mcp` only, JSON replies, no sessions). `--stdio` runs the same server over
 stdin/stdout for local clients, with the key in `TRAMA_API_KEY`. The [`trama` CLI](../cli/README.md) embeds this protocol layer too:
@@ -83,7 +101,8 @@ curl -s https://<host>/mcp -H "Authorization: Bearer $KEY_ONE" -H "X-Trama-Api-K
 #### How tools behave
 
 With more than one key every tool gains an optional `workspace` argument and a `list_accounts` tool lists the
-connected workspaces. `workspace` takes the workspace slug (or, with `trama mcp`, the profile name).
+connected keys: workspace, key name, prefix (`trm_y4Fa…`) and token id. `workspace` takes the workspace slug (or,
+with `trama mcp`, the profile name), or a key's prefix or token id.
 
 - **Reads**: omit `workspace` and the call runs in every connected workspace, each result stamped with the
   workspace it came from. A workspace that fails is reported under `errors` with its slug, next to the results of
@@ -91,6 +110,14 @@ connected workspaces. `workspace` takes the workspace slug (or, with `trama mcp`
 - **Writes** need exactly one workspace: `{"idOrKey":"TRMA-38","status":"in_progress","workspace":"acme"}`.
   Without `workspace`, with several, or with one that no connected key belongs to, the write is refused before
   anything reaches the API, so it can never land in the wrong workspace or in all of them at once.
+- **Several keys for one workspace** (say a read-only key and a separate key that may delete): the slug is
+  then ambiguous and a call that names it is refused with the list of keys. Pass the key's prefix or token id as
+  `workspace` to choose one. The server never picks a key for you and never combines the permissions of
+  several keys.
+- **Permissions are checked per selected key.** A refusal names the key that was checked (workspace, name and
+  prefix, never the secret) and the missing permission, and says whether another connected key holds it.
+  `list_capabilities` answers for one key: with several selected keys whose permissions differ, it asks you to
+  pick one.
 - **A single key** is unchanged: no `workspace` argument, no `list_accounts`.
 
 Every key is checked when a request arrives. If one is invalid, revoked or expired the whole connection is

@@ -500,9 +500,9 @@
   "description": "List tasks (bugs, features, incidents, debt, feedback, ideas, security). Filter by assignee, project, milestone or text. Subtasks are listed like any task (each has parentId); the API has no parent filter, so `trama task subtasks` and the find_work / get_context tools build the tree client-side. Tasks are not assigned to a team.",
   "params": {
    "kind": "query string(bug|feature|incident|tech_debt|feedback|idea|security) Kind",
-   "status": "query string(draft|backlog|todo|in_progress|in_review|done|canceled) Status",
+   "status": "query string(draft|backlog|todo|in_progress|waiting_input|in_review|done|canceled) Status",
    "priority": "query string Comma-separated: urgent,high,medium,low,none (e.g. 'high,urgent' = important)",
-   "open": "query boolean true = only issues still in play (backlog, todo, in_progress, in_review)",
+   "open": "query boolean true = only issues still in play (backlog, todo, in_progress, waiting_input, in_review)",
    "limit": "query integer Newest first, at most this many (1-500)",
    "assigneeId": "query string Assignee",
    "projectId": "query string Project",
@@ -535,7 +535,7 @@
   "method": "POST",
   "path": "/tasks",
   "permission": "tasks:write",
-  "description": "Create a task; status defaults to backlog. Pass parentId to create a subtask (subtasks nest to any depth). Subject to per-token write caps. There is no team assignment.",
+  "description": "Create a task; status defaults to backlog. Pass parentId to create a subtask (subtasks nest to any depth). Subject to per-token write caps. There is no team assignment. When the workspace settings have requireLabel or requireEstimate on (get_workspace), the task needs at least one label and/or an estimate, or it is refused with 400 (the estimate rule is off on the none scale).",
   "params": {
    "title": "body string! Title",
    "body": "body string Markdown body",
@@ -544,13 +544,13 @@
    "projectId": "body string Project id",
    "parentId": "body string Id or key of the parent task (makes this a subtask)",
    "priority": "body string(none|urgent|high|medium|low) Priority",
-   "status": "body string(draft|backlog|todo|in_progress|in_review|done|canceled) Status",
+   "status": "body string(draft|backlog|todo|in_progress|waiting_input|in_review|done|canceled) Status",
    "externalUrl": "body string External URL",
    "threadUrl": "body string Link to the Delta thread working on this task (http/https, max 2048)",
    "estimate": "body number Estimate in points (>=0, <=1000); use a value of the workspace estimate scale (get_workspace)",
    "kind": "body string(bug|feature|incident|tech_debt|feedback|idea|security)! Kind",
    "source": "body string(manual|github|gitlab|email|api|agent) Source",
-   "labels": "body string[] Workspace label ids"
+   "labels": "body string[] Workspace label ids (at least one while the workspace has requireLabel on)"
   }
  },
  {
@@ -558,7 +558,7 @@
   "method": "PATCH",
   "path": "/tasks/{idOrKey}",
   "permission": "tasks:write",
-  "description": "Partially update a task. Changing project re-keys it and keeps the previous key as an alias; kind changes classification only. duplicateOfId marks it a duplicate; parentId makes it a subtask (null: a root task); null clears estimate and threadUrl. There is no team assignment.",
+  "description": "Partially update a task. Changing project re-keys it and keeps the previous key as an alias; kind changes classification only. duplicateOfId marks it a duplicate; parentId makes it a subtask (null: a root task); null clears estimate and threadUrl. There is no team assignment. requireLabel/requireEstimate (settings) refuse removing the last label or clearing the estimate.",
   "params": {
    "idOrKey": "path string! Task id or key (e.g. CORA-142)",
    "title": "body string Title",
@@ -568,14 +568,14 @@
    "projectId": "body string Project id (null clears; drops that project's milestone)",
    "parentId": "body string Parent task id or key (null makes this a root task)",
    "priority": "body string(none|urgent|high|medium|low) Priority",
-   "status": "body string(draft|backlog|todo|in_progress|in_review|done|canceled) Status",
+   "status": "body string(draft|backlog|todo|in_progress|waiting_input|in_review|done|canceled) Status",
    "externalUrl": "body string External URL",
    "threadUrl": "body string Link to the Delta thread working on this task (http/https, max 2048; null clears). A task links one thread: setting a different URL while one is linked fails with 409 thread_already_linked; unlink first or create a subtask.",
-   "estimate": "body number Estimate in points (>=0, <=1000; null clears)",
+   "estimate": "body number Estimate in points (>=0, <=1000; null clears, refused while the workspace has requireEstimate on and the task has one)",
    "kind": "body string(bug|feature|incident|tech_debt|feedback|idea|security) Task classification; does not change the key",
    "duplicateOfId": "body string Id or key of the original (null clears)",
    "milestoneIds": "body string[] Milestone ids; replaces the task's milestone (at most one per project, from its project; [] clears)",
-   "labels": "body string[] Workspace label ids"
+   "labels": "body string[] Workspace label ids; replaces the list ([] refused while the workspace has requireLabel on and the task has a label)"
   }
  },
  {
@@ -593,7 +593,7 @@
   "method": "POST",
   "path": "/tasks/bulk",
   "permission": "tasks:write",
-  "description": "Apply one patch to up to 100 tasks atomically (all or nothing, one transaction, events per task). Labels are added or removed, not replaced. Unknown tasks or references reject the whole request.",
+  "description": "Apply one patch to up to 100 tasks atomically (all or nothing, one transaction, events per task). Labels are added or removed, not replaced. Unknown tasks or references reject the whole request, and so does removing the last label of any task while the workspace has requireLabel on.",
   "params": {
    "ids": "body string[]! Task ids or keys (1-100)",
    "patch": "body object! Changes for every task: {status?, priority?, assigneeId? (null clears), projectId? (null clears), addLabels?, removeLabels?}"

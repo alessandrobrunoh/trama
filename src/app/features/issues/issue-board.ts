@@ -27,6 +27,8 @@ import {
   LucideInbox,
   LucideLink,
   LucideListFilter,
+  LucidePin,
+  LucidePinOff,
   LucidePlus,
   LucideListTree,
   LucideTrash2,
@@ -36,6 +38,7 @@ import { HlmContextMenuImports } from '@spartan-ng/helm/context-menu';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import {
+  FavoritesStore,
   ISSUE_STATUSES,
   ListStateStore,
   TramaStore,
@@ -121,7 +124,7 @@ const FILTER_LABEL: Record<string, string> = {
   assigneeId: 'Assignee',
   labels: 'Label',
   projectId: 'Project',
-  milestoneIds: 'Milestone',
+  milestoneIds: 'Release',
 };
 
 /** `ListStateStore.remember` under a key that can change with an input (one board per context). */
@@ -450,7 +453,7 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
     <!-- Right-click menu (acts on the selection when the clicked issue is part of it) -->
     <ng-template #issueMenu let-i>
       @let ids = targetsFor(i);
-      <!-- v3 · 14 Row menu: Open · Status · Assign to… · Priority | Add subtask · Copy link · provider | Delete -->
+      <!-- v3 · 14 Row menu: Open · Status · Assign to… · Priority | Add subtask · Pin · Copy link · provider | Delete -->
       <hlm-dropdown-menu class="w-[260px]">
         @if (ids.length > 1) {
           <hlm-dropdown-menu-label class="truncate">{{ ids.length }} tasks</hlm-dropdown-menu-label>
@@ -481,6 +484,11 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
             <button hlmDropdownMenuItem (triggered)="ui.openCreate('issue', { parentId: i.id })">
               <svg [lucideIcon]="subtaskIcon" [size]="14"></svg> Add subtask
               <hlm-dropdown-menu-shortcut>⇧C</hlm-dropdown-menu-shortcut>
+            </button>
+            @let isPinned = pins.has('issue', i.id);
+            <button hlmDropdownMenuItem (triggered)="pins.toggle('issue', i.id)">
+              <svg [lucideIcon]="isPinned ? unpinIcon : pinIcon" [size]="14"></svg>
+              {{ isPinned ? 'Unpin from sidebar' : 'Pin to sidebar' }}
             </button>
           }
           <button hlmDropdownMenuItem (triggered)="actions.copyLinks(ids)">
@@ -637,6 +645,7 @@ export class IssueBoard {
   private readonly listState = inject(ListStateStore);
   protected readonly ui = inject(UiStore);
   protected readonly actions = inject(IssueActions);
+  protected readonly pins = inject(FavoritesStore);
   private readonly document = inject(DOCUMENT);
   private readonly vp = inject(Viewport);
   private readonly router = inject(Router);
@@ -762,6 +771,8 @@ export class IssueBoard {
   protected readonly linkIcon = LucideLink;
   protected readonly openIcon = LucideExternalLink;
   protected readonly subtaskIcon = LucideListTree;
+  protected readonly pinIcon = LucidePin;
+  protected readonly unpinIcon = LucidePinOff;
   protected readonly trash = LucideTrash2;
   protected readonly checkIcon = LucideCheck;
   protected readonly prevIcon = LucideChevronLeft;
@@ -894,11 +905,11 @@ export class IssueBoard {
 
   protected readonly timeline = viewChild(TimelineChart);
   protected readonly zooms = ZOOMS;
-  protected readonly bandLabel = computed(() => (this.d().timelineGroup === 'project' ? 'Project' : 'Milestone'));
+  protected readonly bandLabel = computed(() => (this.d().timelineGroup === 'project' ? 'Project' : 'Release'));
   /** The bar colours, named after the workspace's own statuses. */
   protected readonly legend = computed(() => {
     const statuses = this.store.settings().statuses.issue;
-    return (['todo', 'in_progress', 'in_review', 'done'] as const).map((type) => {
+    return (['todo', 'in_progress', 'waiting_input', 'in_review', 'done'] as const).map((type) => {
       const entry = resolveStatusEntry(statuses, type);
       const color = entry?.color ?? STATUS_TONE[type];
       return { label: entry?.name ?? type, color, fill: mix(color, 33) };
@@ -1336,8 +1347,7 @@ export class IssueBoard {
   protected move(issue: Issue, value: string): void {
     switch (this.effectiveGroup()) {
       case 'status':
-        if (issue.status !== value)
-          void this.store.updateIssue(issue.id, { status: value as IssueStatus });
+        this.actions.setStatus([issue.id], value);
         break;
       case 'priority':
         if (issue.priority !== value)

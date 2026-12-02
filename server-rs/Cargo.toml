@@ -71,6 +71,7 @@ trama-issues = { path = "crates/issues" }
 trama-migration = { path = "crates/migration" }
 trama-milestones = { path = "crates/milestones" }
 trama-notifications = { path = "crates/notifications" }
+trama-oauth = { path = "crates/oauth" }
 trama-outgoing-webhooks = { path = "crates/outgoing-webhooks" }
 trama-projects = { path = "crates/projects" }
 trama-routing = { path = "crates/routing" }
@@ -146,6 +147,7 @@ trama-issues.workspace = true
 trama-migration.workspace = true
 trama-milestones.workspace = true
 trama-notifications.workspace = true
+trama-oauth.workspace = true
 trama-outgoing-webhooks.workspace = true
 trama-projects.workspace = true
 trama-routing.workspace = true

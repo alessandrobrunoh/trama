@@ -39,9 +39,12 @@ use trama_contracts::roles::{
 };
 use trama_contracts::settings::resolve_workspace_settings;
 use trama_core::ids::uid;
+use trama_core::time::to_iso;
 use trama_core::validation::Patch;
 use trama_core::{AppError, AppState};
-use trama_entities::{agents, api_tokens, invites, issues, memberships, users, workspaces};
+use trama_entities::{
+    agents, api_tokens, invites, issues, memberships, oauth_grants, users, workspaces,
+};
 use trama_events::{Events, LiveChange};
 
 use crate::schemas::{
@@ -259,6 +262,12 @@ pub async fn update_settings(
     let mut next = settings_map(ws);
     if let Some(scale) = patch.estimate_scale {
         next.insert("estimateScale".into(), json!(scale));
+    }
+    if let Some(on) = patch.require_label {
+        next.insert("requireLabel".into(), json!(on));
+    }
+    if let Some(on) = patch.require_estimate {
+        next.insert("requireEstimate".into(), json!(on));
     }
     if let Some(start) = patch.week_start {
         next.insert("weekStart".into(), json!(start));
@@ -1066,7 +1075,27 @@ pub async fn list_tokens(
     if let Some(user_id) = only_user_id {
         query = query.filter(api_tokens::Column::CreatedByUserId.eq(user_id));
     }
-    Ok(query.all(db).await?.iter().map(ApiTokenView::from).collect())
+    let rows = query.all(db).await?;
+    // A token issued to an OAuth client lives an hour and is refreshed by the client: the
+    // connection ends when its refresh token does, so that is the expiry people see.
+    let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
+    let refresh_expiry: HashMap<String, String> = oauth_grants::Entity::find()
+        .filter(oauth_grants::Column::TokenId.is_in(ids))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|g| (g.token_id, to_iso(&g.refresh_expires_at)))
+        .collect();
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let mut view = ApiTokenView::from(row);
+            if let Some(at) = refresh_expiry.get(&row.id) {
+                view.expires_at = Some(at.clone());
+            }
+            view
+        })
+        .collect())
 }
 
 /// Revokes a token; `only_user_id` restricts it to the ones that person created, which look

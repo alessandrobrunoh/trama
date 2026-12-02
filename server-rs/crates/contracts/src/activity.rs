@@ -217,6 +217,7 @@ string_enum! {
         Membership = "membership",
         Invite = "invite",
         Favorite = "favorite",
+        Sidebar = "sidebar",
         Notification = "notification",
         Agent = "agent",
         Integration = "integration",

@@ -78,6 +78,10 @@ struct Config {
     timeout: Duration,
     /// Tool profile when a request does not ask for one (`TRAMA_MCP_PROFILE`, then `--profile`).
     profile: Profile,
+    /// Public URL of the MCP endpoint (`MCP_PUBLIC_URL`); derived from each request when unset.
+    public_url: Option<String>,
+    /// OAuth authorization server (`TRAMA_OAUTH_ISSUER`); the origin of the public URL when unset.
+    oauth_issuer: Option<String>,
 }
 
 fn env(name: &str) -> Option<String> {
@@ -85,6 +89,52 @@ fn env(name: &str) -> Option<String> {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
+}
+
+#[cfg(test)]
+mod oauth_tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for (name, value) in pairs {
+            h.insert(*name, HeaderValue::from_static(value));
+        }
+        h
+    }
+
+    #[test]
+    fn derives_the_resource_url_from_the_proxy_headers() {
+        let proxied = headers(&[("host", "mcp:8080"), ("x-forwarded-host", "trama.example"), ("x-forwarded-proto", "https")]);
+        assert_eq!(resource_url(None, &proxied).as_deref(), Some("https://trama.example/mcp"));
+        assert_eq!(resource_url(None, &headers(&[("host", "localhost:8787")])).as_deref(), Some("http://localhost:8787/mcp"));
+        assert_eq!(resource_url(None, &headers(&[("host", "trama.example")])).as_deref(), Some("https://trama.example/mcp"));
+        assert_eq!(resource_url(Some("https://cfg.example/mcp"), &proxied).as_deref(), Some("https://cfg.example/mcp"));
+        // nothing that could break out of the header or the URL
+        assert_eq!(resource_url(None, &headers(&[("host", "evil.example/\"x")])), None);
+        assert_eq!(resource_url(None, &HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn serves_metadata_at_the_path_inserted_location() {
+        assert_eq!(
+            metadata_url("https://trama.example/mcp").as_deref(),
+            Some("https://trama.example/.well-known/oauth-protected-resource/mcp")
+        );
+        let prm = protected_resource_metadata("https://trama.example/mcp", None).unwrap();
+        assert_eq!(prm["resource"], "https://trama.example/mcp");
+        assert_eq!(prm["authorization_servers"], json!(["https://trama.example"]));
+        assert_eq!(prm["scopes_supported"], json!(["read", "write", "admin"]));
+        let split = protected_resource_metadata("https://mcp.example/mcp", Some("https://app.example")).unwrap();
+        assert_eq!(split["authorization_servers"], json!(["https://app.example"]));
+    }
+
+    #[test]
+    fn validates_configured_urls() {
+        assert_eq!(absolute_url("X", "https://trama.example/mcp/").unwrap(), "https://trama.example/mcp");
+        assert!(absolute_url("X", "trama.example/mcp").is_err());
+        assert!(absolute_url("X", "https://trama.example/mcp?x=1").is_err());
+    }
 }
 
 #[cfg(test)]
@@ -147,8 +197,19 @@ impl Config {
             max_output: number("MCP_MAX_OUTPUT_BYTES", 200_000)? as usize,
             timeout: Duration::from_secs(number("MCP_UPSTREAM_TIMEOUT_SECS", 30)?),
             profile: profile_arg()?.map_or_else(Profile::from_env, Ok)?,
+            public_url: env("MCP_PUBLIC_URL").map(|u| absolute_url("MCP_PUBLIC_URL", &u)).transpose()?,
+            oauth_issuer: env("TRAMA_OAUTH_ISSUER").map(|u| absolute_url("TRAMA_OAUTH_ISSUER", &u)).transpose()?,
         })
     }
+}
+
+/// An absolute http(s) URL without query or fragment, trailing slashes removed.
+fn absolute_url(name: &str, raw: &str) -> Result<String, String> {
+    let url = reqwest::Url::parse(raw).map_err(|_| format!("{name} must be an absolute URL"))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() || url.query().is_some() || url.fragment().is_some() {
+        return Err(format!("{name} must be an http(s) URL without query or fragment"));
+    }
+    Ok(url.as_str().trim_end_matches('/').to_string())
 }
 
 /// `--profile core|full` (or `--profile=full`) on the command line.
@@ -179,13 +240,111 @@ fn request_profile(default: Profile, headers: &HeaderMap, query: &HashMap<String
 struct App {
     server: Server,
     allowed_origins: Vec<String>,
+    public_url: Option<String>,
+    oauth_issuer: Option<String>,
 }
 
-fn unauthorized(message: &str) -> Response {
+/// Scopes of the Trama authorization server: each is the API token scope of the same name.
+const OAUTH_SCOPES: [&str; 3] = ["read", "write", "admin"];
+/// RFC 9728 §3: the protected resource metadata lives at this prefix plus the resource's path.
+const PRM_PREFIX: &str = "/.well-known/oauth-protected-resource";
+
+/// A `Host`-style value safe to put back into a URL and a header.
+fn plain_host(host: &str) -> bool {
+    !host.is_empty() && host.len() <= 255 && host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))
+}
+
+/// The public URL of this MCP endpoint: `MCP_PUBLIC_URL`, else rebuilt from the request (the
+/// forwarded host and protocol of the reverse proxy, then `Host`). `None` when the request names
+/// no usable host.
+fn resource_url(public_url: Option<&str>, headers: &HeaderMap) -> Option<String> {
+    if let Some(url) = public_url {
+        return Some(url.to_string());
+    }
+    let first = |name: &str| {
+        headers.get(name).and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(|v| v.trim().to_string())
+    };
+    let host = first("x-forwarded-host").or_else(|| first(header::HOST.as_str())).filter(|h| plain_host(h))?;
+    let loopback = host.starts_with("localhost") || host.starts_with("127.") || host.starts_with("[::1]");
+    let scheme = match first("x-forwarded-proto").as_deref() {
+        Some("http") => "http",
+        Some("https") => "https",
+        _ if loopback => "http",
+        _ => "https",
+    };
+    Some(format!("{scheme}://{host}/mcp"))
+}
+
+/// `scheme://host[:port]` of an absolute URL.
+fn origin_of(url: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(url).ok()?;
+    Some(parsed.origin().ascii_serialization()).filter(|o| o != "null")
+}
+
+/// Where the protected resource metadata of `resource` is served (RFC 9728 §3.1).
+fn metadata_url(resource: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(resource).ok()?;
+    let path = parsed.path().trim_end_matches('/');
+    Some(format!("{}{PRM_PREFIX}{path}", origin_of(resource)?))
+}
+
+/// The protected resource metadata (RFC 9728 §2): which authorization server issues tokens for
+/// this endpoint, so MCP clients can sign in instead of asking for a key.
+fn protected_resource_metadata(resource: &str, issuer: Option<&str>) -> Option<Value> {
+    let issuer = issuer.map(str::to_string).or_else(|| origin_of(resource))?;
+    Some(json!({
+        "resource": resource,
+        "authorization_servers": [issuer],
+        "scopes_supported": OAUTH_SCOPES,
+        "bearer_methods_supported": ["header"],
+        "resource_name": "Trama",
+    }))
+}
+
+/// 401 with the `WWW-Authenticate` challenge of the MCP authorization spec: `resource_metadata`
+/// points clients at the sign-in flow, and `error="invalid_token"` tells one whose token was
+/// refused (expired, revoked) to refresh it.
+fn unauthorized(app: &App, headers: &HeaderMap, message: &str, invalid_token: bool) -> Response {
+    let mut challenge = String::from("Bearer realm=\"trama-mcp\"");
+    if invalid_token {
+        challenge.push_str(", error=\"invalid_token\"");
+    }
+    if let Some(url) = resource_url(app.public_url.as_deref(), headers).and_then(|r| metadata_url(&r)) {
+        challenge.push_str(&format!(", resource_metadata=\"{url}\""));
+    }
+    let value = HeaderValue::from_str(&challenge).unwrap_or_else(|_| HeaderValue::from_static("Bearer realm=\"trama-mcp\""));
     (
         StatusCode::UNAUTHORIZED,
-        [(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer realm=\"trama-mcp\""))],
+        [(header::WWW_AUTHENTICATE, value)],
         Json(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32001, "message": message } })),
+    )
+        .into_response()
+}
+
+/// `GET /.well-known/oauth-protected-resource[/mcp]`, open to any origin (browser-based clients
+/// read it before they have a token).
+async fn protected_resource(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let cors = [
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*")),
+        (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300")),
+    ];
+    match resource_url(app.public_url.as_deref(), &headers)
+        .and_then(|r| protected_resource_metadata(&r, app.oauth_issuer.as_deref()))
+    {
+        Some(body) => (cors, Json(body)).into_response(),
+        None => (StatusCode::BAD_REQUEST, "Cannot tell this server's public URL: set MCP_PUBLIC_URL").into_response(),
+    }
+}
+
+/// CORS preflight of the metadata routes.
+async fn protected_resource_preflight() -> Response {
+    (
+        StatusCode::NO_CONTENT,
+        [
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*")),
+            (header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, OPTIONS")),
+            (header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("*")),
+        ],
     )
         .into_response()
 }
@@ -236,12 +395,15 @@ async fn mcp_post(State(app): State<Arc<App>>, Query(query): Query<HashMap<Strin
     let keys = bearer_keys(&headers);
     if keys.is_empty() || keys.iter().any(|k| !valid_key(k)) {
         return unauthorized(
-            "Missing API key: send 'Authorization: Bearer trm_…' (create one in Trama → Settings → API tokens). Send several, comma-separated, to cover more than one workspace.",
+            &app,
+            &headers,
+            "Missing API key: sign in with OAuth, or send 'Authorization: Bearer trm_…' (create one in Trama → Settings → API tokens). Send several, comma-separated, to cover more than one workspace.",
+            !keys.is_empty(),
         );
     }
     let accounts = match resolve_keys(&app.server, &keys).await {
         Ok(a) => a,
-        Err(failure) => return failure_response(failure),
+        Err(failure) => return failure_response(&app, &headers, failure),
     };
     let message: Value = match serde_json::from_slice(&body) {
         Ok(v) => v,
@@ -301,6 +463,8 @@ async fn run_http(app: Arc<App>, bind: SocketAddr) -> Result<(), String> {
             "/mcp",
             post(mcp_post).get(mcp_unsupported).delete(mcp_unsupported),
         )
+        .route(PRM_PREFIX, get(protected_resource).options(protected_resource_preflight))
+        .route(&format!("{PRM_PREFIX}/mcp"), get(protected_resource).options(protected_resource_preflight))
         .route("/healthz", get(|| async { "ok" }))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
         .with_state(app);
@@ -452,9 +616,9 @@ mod key_tests {
     }
 }
 
-fn failure_response(failure: KeyFailure) -> Response {
+fn failure_response(app: &App, headers: &HeaderMap, failure: KeyFailure) -> Response {
     match failure {
-        KeyFailure::Unauthorized(message) => unauthorized(&message),
+        KeyFailure::Unauthorized(message) => unauthorized(app, headers, &message, true),
         KeyFailure::Unavailable(m) => {
             tracing::warn!("upstream unavailable: {m}");
             (
@@ -558,6 +722,8 @@ async fn start() -> Result<(), String> {
     let app = Arc::new(App {
         server,
         allowed_origins: cfg.allowed_origins,
+        public_url: cfg.public_url,
+        oauth_issuer: cfg.oauth_issuer,
     });
     if std::env::args().any(|a| a == "--stdio") {
         run_stdio(app).await

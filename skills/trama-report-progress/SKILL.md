@@ -31,7 +31,7 @@ When you open a PR: `trama sync <ID> --pr <url>` (or `owner/repo#123`), MCP `syn
 
 ## Status belongs to people
 
-You set `in_progress` when you start, and nothing else. Never set `in_review` or `done`: the person moves the task after reviewing the PR. If the task is blocked, say so in your reply and in a comment.
+You set `in_progress` when you start, and `waiting_input` while you wait for a person's answer (ask in your reply and in a comment; set `in_progress` again when you resume). Nothing else: never set `in_review` or `done`, the person moves the task after reviewing the PR. If the task is blocked, say so in your reply and in a comment.
 
 A confirmed land/merge event means the change has been merged; report it as merged with its evidence.
 Merge state and task status are independent, so a merged task can still show its workspace's prior
@@ -48,4 +48,4 @@ Use `add_comment` (or `report_progress {comment}`) only for a question or a note
 - The PR is attached with `sync --pr`, and its state is what you observed.
 - Open questions for a person are written down on the task.
 - Verification claims are backed by evidence.
-- You left the status alone, apart from `in_progress`.
+- You left the status alone, apart from `in_progress` and `waiting_input`.

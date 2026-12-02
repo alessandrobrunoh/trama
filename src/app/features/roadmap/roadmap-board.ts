@@ -234,6 +234,7 @@ export class RoadmapBoard {
   protected tone(key: string): string {
     if (key === 'done') return 'text-green';
     if (key === 'in_progress') return 'text-status-in-progress';
+    if (key === 'waiting_input') return 'text-status-waiting-input';
     if (key === 'in_review') return 'text-delta-line';
     return 'text-muted-foreground';
   }

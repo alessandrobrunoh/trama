@@ -6,6 +6,7 @@ import {
   LucideEye,
   LucideGitPullRequest,
   LucideLink2Off,
+  LucideMessageCircleQuestionMark,
   LucideTriangleAlert,
   type LucideIconInput,
 } from '@lucide/angular';
@@ -19,7 +20,7 @@ import { Kbd } from '../../shared/kbd';
 import { V3SectionTitle, V3Status, V3Thread } from '../../shared/v3';
 import { HlmButton } from '@spartan-ng/helm/button';
 
-/** One "Working on now" card: an in-progress or in-review task of mine. */
+/** One "Working on now" card: a started task of mine (in progress, waiting input or in review). */
 interface FocusCard {
   issue: Issue;
   projectName: string;
@@ -44,6 +45,9 @@ interface NeedRow {
 }
 
 const OPEN_PR_STATES = new Set(['draft', 'open']);
+
+/** The started status types "Working on now" shows, in card order. */
+const WORKING_ORDER: readonly string[] = ['in_progress', 'waiting_input', 'in_review'];
 
 /** "due today", "due tomorrow", "due in 3 days", "overdue 2 days". */
 function dueText(iso: string | undefined, now: Date): { text: string; urgent: boolean } | undefined {
@@ -299,13 +303,11 @@ export class HomePage {
 
   private readonly working = computed(() =>
     this.mine()
-      .filter((i) => ['in_progress', 'in_review'].includes(this.typeOf(i)))
-      .sort((a, b) =>
-        this.typeOf(a) !== this.typeOf(b)
-          ? this.typeOf(a) === 'in_progress'
-            ? -1
-            : 1
-          : b.updatedAt.localeCompare(a.updatedAt),
+      .filter((i) => WORKING_ORDER.includes(this.typeOf(i)))
+      .sort(
+        (a, b) =>
+          WORKING_ORDER.indexOf(this.typeOf(a)) - WORKING_ORDER.indexOf(this.typeOf(b)) ||
+          b.updatedAt.localeCompare(a.updatedAt),
       ),
   );
 
@@ -340,6 +342,7 @@ export class HomePage {
           .filter((k) => this.typeOf(k) !== 'done')
           .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.number - b.number)[0];
         const inReview = this.typeOf(issue) === 'in_review';
+        const waiting = this.typeOf(issue) === 'waiting_input';
         const pr = this.openPr(issue);
         const latest = (comments.get(`issue:${issue.id}`) ?? []).at(-1);
         return {
@@ -350,7 +353,9 @@ export class HomePage {
           pr,
           next: inReview
             ? { icon: LucideEye, text: pr ? `Waiting for review on PR ${this.prLabel(pr)}` : 'Waiting for review' }
-            : nextKid
+            : waiting
+              ? { icon: LucideMessageCircleQuestionMark, text: 'Waiting for your answer' }
+              : nextKid
               ? { icon: LucideCornerDownRight, text: `Next: ${nextKid.key} ${nextKid.title}` }
               : { icon: LucideCornerDownRight, text: pr ? 'PR open: move it to In review when ready' : 'No open subtasks' },
           due: dueText(nextKid?.dueDate ?? issue.dueDate, now),
@@ -380,6 +385,19 @@ export class HomePage {
   protected readonly needs = computed<NeedRow[]>(() => {
     const rows: NeedRow[] = [];
     for (const issue of this.working()) {
+      if (this.typeOf(issue) === 'waiting_input') {
+        rows.push({
+          id: `input:${issue.id}`,
+          icon: LucideMessageCircleQuestionMark,
+          tone: 'text-status-waiting-input',
+          title: `${issue.key} is waiting for your answer`,
+          detail: 'Answer the question in its thread or on the task.',
+          action: 'Open',
+          keys: 'enter',
+          run: () => void this.router.navigate(['/', this.slug(), 'tasks', issue.key]),
+        });
+        continue;
+      }
       if (this.typeOf(issue) !== 'in_progress') continue;
       if (this.openPr(issue)) {
         rows.push({

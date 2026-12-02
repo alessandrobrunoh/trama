@@ -42,7 +42,7 @@ import { isOverdue, projectStatusOptions } from './project-model';
         <v3-dialog-head kicker="PROJECT" (dismiss)="open.set(false)">
           <h2 hlmDialogTitle>Project settings</h2>
         </v3-dialog-head>
-        <p hlmDialogDescription class="sr-only">Status, priority, labels, repository, dates and milestones of the project.</p>
+        <p hlmDialogDescription class="sr-only">Status, priority, labels, repository, dates and releases of the project.</p>
 
         <div id="project-properties" class="flex flex-col gap-0.5 px-3 py-4 text-[13px]">
           <app-property-row label="Status">
@@ -123,17 +123,17 @@ import { isOverdue, projectStatusOptions } from './project-model';
           </app-property-row>
         </div>
 
-        <section aria-label="Milestones" class="border-border flex flex-col gap-1 border-t px-3 py-4 text-[13px]">
-          <h3 class="text-foreground px-1.5 pb-1 font-mono text-[10px] leading-3 uppercase">Milestones</h3>
+        <section aria-label="Releases" class="border-border flex flex-col gap-1 border-t px-3 py-4 text-[13px]">
+          <h3 class="text-foreground px-1.5 pb-1 font-mono text-[10px] leading-3 uppercase">Releases</h3>
           @for (m of milestones(); track m.id; let i = $index) {
             <div class="flex min-w-0 items-center gap-2">
-              <span class="text-faint w-7 shrink-0 px-1.5 font-mono text-[10.5px]">M{{ i + 1 }}</span>
+              <span class="text-faint w-7 shrink-0 px-1.5 font-mono text-[10.5px]">R{{ i + 1 }}</span>
               <input
                 hlmInput
                 class="hover:bg-accent focus-visible:border-input h-8 min-w-0 flex-1 border-transparent bg-transparent px-1.5 text-sm shadow-none"
                 [value]="m.name"
                 [disabled]="!canManage()"
-                [attr.aria-label]="'Name of milestone ' + (i + 1)"
+                [attr.aria-label]="'Name of release ' + (i + 1)"
                 (change)="milestoneActions.rename(m, $any($event.target).value)"
               />
               <app-date-picker
@@ -157,7 +157,7 @@ import { isOverdue, projectStatusOptions } from './project-model';
                   variant="ghost"
                   size="icon-sm"
                   class="text-faint hover:text-foreground shrink-0"
-                  [attr.aria-label]="'Delete milestone ' + m.name"
+                  [attr.aria-label]="'Delete release ' + m.name"
                   (click)="milestoneActions.remove(m)"
                 >
                   <svg [lucideIcon]="trashIcon" [size]="14"></svg>
@@ -165,7 +165,7 @@ import { isOverdue, projectStatusOptions } from './project-model';
               }
             </div>
           } @empty {
-            <p class="text-muted-foreground px-1.5 text-xs leading-4">No milestones yet.</p>
+            <p class="text-muted-foreground px-1.5 text-xs leading-4">No releases yet.</p>
           }
           @if (canManage()) {
             <form class="flex items-center gap-2 pt-1" (submit)="$event.preventDefault(); addMilestone(newName)">
@@ -173,8 +173,8 @@ import { isOverdue, projectStatusOptions } from './project-model';
                 #newName
                 hlmInput
                 class="h-8 min-w-0 flex-1 px-1.5 text-sm"
-                placeholder="New milestone"
-                aria-label="New milestone name"
+                placeholder="New release"
+                aria-label="New release name"
               />
               <button hlmBtn type="submit" variant="outline" size="sm">Add</button>
             </form>
