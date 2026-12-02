@@ -28,13 +28,31 @@ cd mcp && TRAMA_API_URL=http://localhost:3000/api cargo run   # local, listens o
 | `MCP_MAX_OUTPUT_BYTES` | `200000` | tool output beyond this is truncated |
 | `MCP_UPSTREAM_TIMEOUT_SECS` | `30` | per API call |
 | `TRAMA_MCP_PROFILE` | `core` | tool set listed to clients: `core` (task-oriented) or `full` (every catalog tool); see [Tool profiles](#tool-profiles) |
+| `MCP_PUBLIC_URL` | derived per request | public URL of the endpoint (`https://<host>/mcp`), announced in the OAuth metadata; without it the forwarded host and protocol of the reverse proxy are used |
+| `TRAMA_OAUTH_ISSUER` | origin of the public URL | the OAuth authorization server: the Trama web app origin (`APP_URL` of the API). Set it when the MCP server has another origin, e.g. `http://localhost:4300` in development |
 
 ## Connect a client
+
+**Sign in (OAuth).** Add the URL alone and the client signs in: it gets the `401` with
+`WWW-Authenticate: Bearer resource_metadata="https://<host>/.well-known/oauth-protected-resource/mcp"`, reads that
+document (RFC 9728) to find the Trama authorization server, registers itself (RFC 7591) and opens the consent page,
+where the person picks the workspace and the access (`read`, `write` or `admin`). The token it receives is an ordinary
+API token acting as that person, refreshed by the client and listed (and revocable) in Settings → API tokens under the
+client's name. This is what "automatic detection" in Delta.dev, Claude and other clients uses.
+
+```bash
+claude mcp add --transport http trama https://trama.alessandrobrunoh.it/mcp
+```
+
+**API key.** Bearer keys keep working, and are what `--stdio` and several-workspace connections use:
 
 ```bash
 claude mcp add --transport http trama https://trama.alessandrobrunoh.it/mcp \
   --header "Authorization: Bearer trm_…"
 ```
+
+The reverse proxy must send `/.well-known/oauth-protected-resource*` to this server and
+`/.well-known/oauth-authorization-server` to the API (the Caddy and Traefik setups in this repository do).
 
 Streamable HTTP, stateless (`POST /mcp` only, JSON replies, no sessions). `--stdio` runs the same server over
 stdin/stdout for local clients, with the key in `TRAMA_API_KEY`. The [`trama` CLI](../cli/README.md) embeds this protocol layer too:

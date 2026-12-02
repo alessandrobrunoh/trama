@@ -35,6 +35,7 @@ fn routes() -> Routes {
         .merge(trama_issues::router())
         .merge(trama_milestones::router())
         .merge(trama_notifications::router())
+        .merge(trama_oauth::router())
         .merge(trama_outgoing_webhooks::router())
         .merge(trama_projects::router())
         .merge(trama_routing::router())
@@ -65,7 +66,13 @@ pub fn app(state: AppState) -> Router {
         );
     }
     let config = Arc::clone(&state.config);
-    let router = Router::new().nest("/api", api).fallback(not_found).with_state(state);
+    // the OAuth protocol endpoints take form bodies and answer RFC errors, so they sit beside
+    // the guarded `/api` router rather than in it
+    let router = Router::new()
+        .nest("/api", api)
+        .merge(trama_oauth::protocol_router())
+        .fallback(not_found)
+        .with_state(state);
     let router = trama_common::with_platform_layers(router, &config);
     trama_core::http::with_http_layers(router, &config)
 }

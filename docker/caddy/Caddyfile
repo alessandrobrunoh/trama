@@ -1,5 +1,6 @@
 # Reverse proxy of docker-compose.selfhost.yml: one public origin, three upstreams.
 #   /api/* -> api (Rust)   /mcp* -> mcp (Rust MCP server)   everything else -> web (static Angular app)
+#   /.well-known/oauth-protected-resource* -> mcp   /.well-known/oauth-authorization-server* -> api
 #
 # TRAMA_PUBLIC_URL is the site address:
 #   https://trama.example.com  Caddy obtains and renews a Let's Encrypt certificate (ports 80 and 443 must be reachable)
@@ -20,6 +21,16 @@
 		reverse_proxy mcp:8080 {
 			flush_interval -1
 		}
+	}
+
+	# OAuth sign-in for MCP clients: the MCP server describes itself (RFC 9728), the API is the
+	# authorization server of this origin (RFC 8414).
+	handle /.well-known/oauth-protected-resource* {
+		reverse_proxy mcp:8080
+	}
+
+	handle /.well-known/oauth-authorization-server* {
+		reverse_proxy api:3000
 	}
 
 	handle {
