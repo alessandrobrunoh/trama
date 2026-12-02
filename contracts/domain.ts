@@ -2713,6 +2713,16 @@ export interface WorkspaceSettings {
   roles: WorkspaceRole[];
   /** Scale offered for issue estimates. Estimates are stored as numbers either way. */
   estimateScale: EstimateScale;
+  /**
+   * Tasks created through the API need at least one label, and an edit cannot remove the last one.
+   * Tasks that already lack a label stay valid until someone removes one.
+   */
+  requireLabel: boolean;
+  /**
+   * Tasks created through the API need an estimate, and an edit cannot clear it. Ignored while
+   * `estimateScale` is `none`.
+   */
+  requireEstimate: boolean;
   weekStart: WeekStart;
   /** IANA time zone used to display dates, or `auto` to follow each person's browser. */
   timeZone: string;
@@ -2729,6 +2739,8 @@ export interface WorkspaceSettings {
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   roles: freshWorkspaceRoles(),
   estimateScale: 'fibonacci',
+  requireLabel: false,
+  requireEstimate: false,
   weekStart: 'monday',
   timeZone: 'auto',
   labels: LABEL_TEMPLATES.map((label) => ({ ...label })),
@@ -2766,6 +2778,52 @@ export function resolveWorkspaceSettings(raw?: StoredWorkspaceSettings | null): 
     labels: resolveLabelCatalog(r.labels),
     statuses: resolveStatusCatalog(r.statuses),
   };
+}
+
+/** What a new task must carry in this workspace. The estimate rule is off on the `none` scale. */
+export interface TaskRules {
+  label: boolean;
+  estimate: boolean;
+}
+
+export function taskRules(settings: WorkspaceSettings): TaskRules {
+  return {
+    label: settings.requireLabel === true,
+    estimate: settings.requireEstimate === true && settings.estimateScale !== 'none',
+  };
+}
+
+/** The API's refusals (`server-rs/crates/issues/src/rules.rs`), word for word. */
+export const TASK_RULE_MESSAGES = {
+  labelRequired: 'A task needs at least one label in this workspace',
+  labelKept: 'A task needs at least one label in this workspace; the last label cannot be removed',
+  estimateRequired: 'A task needs an estimate in this workspace',
+  estimateKept: 'A task needs an estimate in this workspace; the estimate cannot be cleared',
+} as const;
+
+/**
+ * What the API would refuse about an edit of `current` (`null` for a new task). An edit is refused only
+ * when it removes the last label or clears the estimate; a task that never had them stays editable.
+ */
+export function taskRuleRefusals(
+  rules: TaskRules,
+  current: { labels?: readonly string[]; estimate?: number | null } | null,
+  next: { labels?: readonly string[]; estimate?: number | null },
+): string[] {
+  const out: string[] = [];
+  const hadLabel = !!current?.labels?.length;
+  const hasLabel = next.labels !== undefined ? next.labels.length > 0 : hadLabel;
+  const hadEstimate = current?.estimate != null;
+  const hasEstimate = next.estimate !== undefined ? next.estimate !== null : hadEstimate;
+  if (rules.label && !hasLabel) {
+    if (!current) out.push(TASK_RULE_MESSAGES.labelRequired);
+    else if (hadLabel) out.push(TASK_RULE_MESSAGES.labelKept);
+  }
+  if (rules.estimate && !hasEstimate) {
+    if (!current) out.push(TASK_RULE_MESSAGES.estimateRequired);
+    else if (hadEstimate) out.push(TASK_RULE_MESSAGES.estimateKept);
+  }
+  return out;
 }
 
 // ───────────────────────────── Outgoing webhooks ─────────────────────────────

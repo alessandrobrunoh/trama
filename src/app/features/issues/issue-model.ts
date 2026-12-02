@@ -94,6 +94,22 @@ export function subtaskStatus(
     : parent.status;
 }
 
+/**
+ * Tasks that moving to `status` would start (an in-progress status, from one that is not) while no Delta
+ * thread is linked. Setting the status asks for confirmation first when this is not empty.
+ */
+export function threadlessStarts<T extends Pick<Issue, 'status' | 'threadUrl'>>(
+  issues: readonly T[],
+  status: string,
+  entries?: readonly StatusEntry<IssueStatus>[] | null,
+): T[] {
+  const catalog = entries ?? defaultStatusCatalog().issue;
+  if (statusTypeOf(catalog, status) !== 'in_progress') return [];
+  return issues.filter(
+    (i) => i.status !== status && statusTypeOf(catalog, i.status) !== 'in_progress' && !i.threadUrl?.trim(),
+  );
+}
+
 // ───────────────────────── picker options ─────────────────────────
 
 export const issueStatusOptions = (entries = defaultStatusCatalog().issue): PickOption[] =>

@@ -80,7 +80,9 @@ pub fn commands() -> Vec<Command> {
             .arg(Arg::new("title").value_name("TITLE").required(true).help("Title of the subtask"))
             .arg(Arg::new("link").long("link").action(ArgAction::SetTrue).help("Link the new subtask to the current thread (DELTA_THREAD_URL, or --thread)"))
             .arg(thread_arg("Thread URL or id to link (implies --link)"))
-            .after_help("Example:\n  trama sub TRM-128 \"Retry metrics\" --link\n\nRequires permission `tasks:write`."),
+            .arg(Arg::new("label").long("label").value_name("LABEL_ID").action(ArgAction::Append).help("Workspace label id (repeatable); required when the workspace has requireLabel on"))
+            .arg(Arg::new("estimate").long("estimate").value_name("POINTS").value_parser(value_parser!(f64)).help("Estimate on the workspace scale; required when the workspace has requireEstimate on"))
+            .after_help("Example:\n  trama sub TRM-128 \"Retry metrics\" --link --label lb_feature --estimate 2\n\nRequires permission `tasks:write`."),
         Command::new("status")
             .about("Set a task's status")
             .long_about("Sets the status. `in-progress` and `in_progress` both work, and so do the names of the workspace's own statuses (Planning, Merged…). People own the status: an agent only sets in_progress, or waiting_input while it waits for a person's answer.")
@@ -466,16 +468,30 @@ async fn sub(m: &ArgMatches, ctx: &Ctx) -> Result<()> {
     let thread = if m.get_flag("link") || m.contains_id("thread") { Some(thread_to_link(m, ctx)?) } else { None };
     if ctx.dry_run {
         let parent = json!({ "id": reference, "kind": "<kind of the parent>" });
-        let call = work::subtask_call(&parent, &title, thread.as_deref()).map_err(usage)?;
+        let mut call = work::subtask_call(&parent, &title, thread.as_deref()).map_err(usage)?;
+        subtask_extras(&mut call, m);
         return exec::run("sub", &call, ACCEPT_JSON, ctx).await;
     }
     let parent = exec::fetch(&task_call(&reference), ctx).await?;
-    let call = work::subtask_call(&parent, &title, thread.as_deref()).map_err(usage)?;
+    let mut call = work::subtask_call(&parent, &title, thread.as_deref()).map_err(usage)?;
+    subtask_extras(&mut call, m);
     let created = exec::fetch(&call, ctx).await?;
     let key = created["key"].as_str().unwrap_or("?").to_string();
     let human = if thread.is_some() { format!("✓ {key} created · thread linked") } else { format!("✓ {key} created") };
     say(ctx, &human, json!({ "created": true, "linked": thread.is_some(), "task": work::summary(&created) }));
     Ok(())
+}
+
+/// `--label` / `--estimate` of `trama sub`, for workspaces that require them on new tasks.
+fn subtask_extras(call: &mut crate::catalog::Call, m: &ArgMatches) {
+    let Some(Value::Object(body)) = call.body.as_mut() else { return };
+    let labels: Vec<&String> = m.get_many::<String>("label").map(Iterator::collect).unwrap_or_default();
+    if !labels.is_empty() {
+        body.insert("labels".into(), json!(labels));
+    }
+    if let Some(points) = m.get_one::<f64>("estimate") {
+        body.insert("estimate".into(), json!(points));
+    }
 }
 
 /// The workspace's own status entries (`settings.statuses.issue`), empty when they cannot be read.
@@ -1003,6 +1019,14 @@ mod tests {
         assert_eq!(parse(&["link", "TRM-128.3", "--thread", "th_d93f10"]).get_one::<String>("thread").unwrap(), "th_d93f10");
         let m = parse(&["sub", "TRM-128", "Retry metrics", "--link"]);
         assert_eq!((m.get_one::<String>("title").unwrap().as_str(), m.get_flag("link")), ("Retry metrics", true));
+        let m = parse(&["sub", "TRM-128", "Retry metrics", "--label", "lb_a", "--label", "lb_b", "--estimate", "2"]);
+        let mut call = work::subtask_call(&json!({ "id": "in_1", "kind": "bug" }), "Retry metrics", None).unwrap();
+        subtask_extras(&mut call, &m);
+        assert_eq!(
+            call.body,
+            Some(json!({ "title": "Retry metrics", "parentId": "in_1", "kind": "bug", "labels": ["lb_a", "lb_b"], "estimate": 2.0 }))
+        );
+        assert!(refuses(&["sub", "TRM-128", "t", "--estimate", "big"]));
         assert_eq!(parse(&["status", "TRM-128.3", "in-progress"]).get_one::<String>("status").unwrap(), "in-progress");
         let m = parse(&["decisions", "--path", "src/auth/x.ts", "--issue", "TRM-1", "--limit", "5"]);
         assert_eq!(m.get_one::<usize>("limit"), Some(&5));
