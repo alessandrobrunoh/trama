@@ -551,3 +551,78 @@ async fn statuses_are_added_edited_and_removed_while_unused() {
     );
     w.drop().await;
 }
+
+#[tokio::test]
+async fn statuses_are_reordered_without_touching_records() {
+    let Some(w) = World::new().await else { return };
+    let p = people(&w).await;
+    let base = "/api/w/acme/statuses/issue";
+    let reorder = format!("{base}/reorder");
+    issues::ActiveModel {
+        id: Set("i1".to_owned()),
+        workspace_id: Set("ws_acme".to_owned()),
+        number: Set(1),
+        key: Set("ACM-1".to_owned()),
+        kind: Set("bug".to_owned()),
+        title: Set("t".to_owned()),
+        status: Set("todo".to_owned()),
+        ..Default::default()
+    }
+    .insert(w.db())
+    .await
+    .unwrap();
+    let order = ["in_progress", "backlog", "todo", "in_review", "done", "canceled"];
+
+    assert_eq!(
+        w.send(Req::post(&reorder).session(&p.member).json(json!({ "ids": order }))).await.status,
+        StatusCode::FORBIDDEN
+    );
+    // the list must name every status once
+    assert_eq!(
+        w.send(Req::post(&reorder).session(&p.admin).json(json!({ "ids": &order[1..] })))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        w.send(
+            Req::post(&reorder).session(&p.admin).json(
+                json!({ "ids": ["todo", "todo", "backlog", "in_review", "done", "canceled"] })
+            )
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+
+    let moved = w.send(Req::post(&reorder).session(&p.admin).json(json!({ "ids": order }))).await;
+    assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    let listed = |body: &Value| -> Vec<(String, String)> {
+        body["settings"]["statuses"]["issue"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| (s["id"].as_str().unwrap().to_owned(), s["type"].as_str().unwrap().to_owned()))
+            .collect()
+    };
+    let expected: Vec<(String, String)> =
+        order.iter().map(|id| ((*id).to_owned(), (*id).to_owned())).collect();
+    assert_eq!(listed(&moved.body), expected);
+
+    // the order is stored, and a new status of a type joins the others of that type
+    let made = w
+        .send(Req::post(base).session(&p.admin).json(
+            json!({ "name": "Triage", "icon": "inbox", "color": "#123456", "type": "backlog" }),
+        ))
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{:?}", made.body);
+    let after: Vec<String> = listed(&made.body).into_iter().map(|(_, kind)| kind).collect();
+    assert_eq!(
+        after,
+        ["in_progress", "backlog", "backlog", "todo", "in_review", "done", "canceled"]
+    );
+
+    let issue = issues::Entity::find_by_id("i1").one(w.db()).await.unwrap().unwrap();
+    assert_eq!(issue.status, "todo");
+    w.drop().await;
+}

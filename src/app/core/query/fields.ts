@@ -1,6 +1,6 @@
 // Field registry for saved views / list screens: which fields can be filtered, sorted and
 // grouped per entity, and how to read their value(s) from an item.
-import type { Issue, Project, ViewEntity } from '../contracts/domain';
+import type { Issue, Project, StatusEntry, ViewEntity } from '../contracts/domain';
 import {
   ISSUE_KIND_META,
   ISSUE_STATUS_META,
@@ -20,6 +20,8 @@ export interface QueryContext {
   now?: Date;
   /** Ids of the tasks that have sub-tasks (the `subtasks` field). */
   subtaskParents?: ReadonlySet<string>;
+  /** The workspace's status catalogs: status sorts and groups follow their order. */
+  statuses?: { issue: readonly StatusEntry[]; project: readonly StatusEntry[] };
 }
 
 export type FieldKind = 'enum' | 'id' | 'multi-id' | 'tags' | 'text' | 'date' | 'number';

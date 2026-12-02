@@ -745,11 +745,11 @@ export class IssueBoard {
   private readonly collapsed = rememberKeyed<string[]>(this.listState, () => `${this.stateKey()}.collapsed`, []);
   private anchor: string | null = null;
 
-  /** What the filters read besides the task: today, and which tasks have sub-tasks. */
+  /** What the filters read besides the task: today, which tasks have sub-tasks, and the status order. */
   protected readonly queryCtx = computed<QueryContext>(() => {
     const parents = new Set<string>();
     for (const i of this.issues()) if (i.parentId) parents.add(i.parentId);
-    return { now: new Date(), subtaskParents: parents };
+    return { now: new Date(), subtaskParents: parents, statuses: this.store.settings().statuses };
   });
   /** Layouts the Display menu offers (it shows the switch when there are two). */
   protected readonly layoutChoices = computed<readonly IssueLayout[]>(() =>

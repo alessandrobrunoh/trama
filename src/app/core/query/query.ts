@@ -1,6 +1,6 @@
 // Generic filter / sort / group for tasks and projects,
 // driven by the contract's ViewFilter / SavedView. Pure functions: use inside `computed()`.
-import type { SavedView, ViewEntity, ViewFilter } from '../contracts/domain';
+import { resolveStatusEntry, type SavedView, type ViewEntity, type ViewFilter } from '../contracts/domain';
 import {
   ISSUE_KIND_META,
   ISSUE_STATUS_META,
@@ -30,8 +30,16 @@ export interface Group<T> {
   items: T[];
 }
 
-/** Display order of an enum value for (entity, field); `Infinity` when unordered. */
-export function enumOrder(entity: ViewEntity, field: string, value: string): number {
+/**
+ * Display order of an enum value for (entity, field); `Infinity` when unordered. A status follows the
+ * workspace's catalog when `ctx` carries it (custom statuses included), else the built-in type order.
+ */
+export function enumOrder(entity: ViewEntity, field: string, value: string, ctx: QueryContext = {}): number {
+  if (field === 'status' && ctx.statuses && (entity === 'issue' || entity === 'project')) {
+    const entries = ctx.statuses[entity];
+    const entry = resolveStatusEntry(entries, value);
+    return entry ? entries.indexOf(entry) : Number.POSITIVE_INFINITY;
+  }
   const table = (): Record<string, { order: number }> | null => {
     if (field === 'status' && entity === 'issue') return ISSUE_STATUS_META;
     if (field === 'status' && entity === 'project') return PROJECT_STATUS_META;
@@ -138,8 +146,8 @@ function compareField(entity: ViewEntity, def: FieldDef | undefined, field: stri
   if (va === undefined) return 1; // empty values sort last in both directions (handled by caller)
   if (vb === undefined) return -1;
   if (def?.kind === 'enum') {
-    const oa = enumOrder(entity, field, va);
-    const ob = enumOrder(entity, field, vb);
+    const oa = enumOrder(entity, field, va, ctx);
+    const ob = enumOrder(entity, field, vb, ctx);
     if (oa !== ob) return oa < ob ? -1 : 1;
     return va.localeCompare(vb);
   }
@@ -205,7 +213,7 @@ export function groupItems<E extends ViewEntity>(
         if (ia !== ib) return (ia < 0 ? Infinity : ia) < (ib < 0 ? Infinity : ib) ? -1 : 1;
       }
       if (def?.kind === 'enum') {
-        const d = enumOrder(entity, groupBy, a.key) - enumOrder(entity, groupBy, b.key);
+        const d = enumOrder(entity, groupBy, a.key, ctx) - enumOrder(entity, groupBy, b.key, ctx);
         if (d) return d;
       }
       return a.key.localeCompare(b.key);

@@ -1,9 +1,13 @@
+import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   LucideDynamicIcon,
   LucideEllipsis,
+  LucideGripVertical,
   LucideInfo,
+  LucideMoveDown,
+  LucideMoveUp,
   LucidePencil,
   LucidePlus,
   LucideTrash2,
@@ -65,7 +69,7 @@ type Dialog =
 @Component({
   selector: 'app-workflow-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, AppSelect, HlmButtonImports, HlmDialogImports, HlmDropdownMenuImports, LucideDynamicIcon, V3DialogFoot, V3DialogHead, ...SECTION_KIT],
+  imports: [CdkDrag, CdkDragHandle, CdkDropList, NgTemplateOutlet, AppSelect, HlmButtonImports, HlmDialogImports, HlmDropdownMenuImports, LucideDynamicIcon, V3DialogFoot, V3DialogHead, ...SECTION_KIT],
   host: { class: 'flex flex-col gap-9' },
   template: `
     <app-section-header
@@ -77,7 +81,7 @@ type Dialog =
     </app-section-header>
 
     @if (!canManage()) {
-      <app-readonly-note class="mb-0!">Only admins can edit or add statuses.</app-readonly-note>
+      <app-readonly-note class="mb-0!">Only admins can edit, add or reorder statuses.</app-readonly-note>
     }
 
     @if (flow().length) {
@@ -118,8 +122,24 @@ type Dialog =
               </button>
             }
           </div>
-          @for (entry of g.entries; track entry.id) {
-            <div class="border-border hover:bg-hover/40 flex items-center gap-3 border-t py-[9px] pr-3 pl-4">
+          <div
+            cdkDropList
+            cdkDropListLockAxis="y"
+            [cdkDropListDisabled]="!canManage() || busy()"
+            (cdkDropListDropped)="drop(g.id, $event)"
+          >
+          @for (entry of g.entries; track entry.id; let i = $index, last = $last) {
+            <div cdkDrag class="group/status bg-card border-border hover:bg-hover/40 relative flex items-center gap-3 border-t py-[9px] pr-3 pl-4">
+              @if (canManage()) {
+                <span
+                  cdkDragHandle
+                  class="text-muted-foreground absolute top-1/2 left-0 flex w-4 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 group-hover/status:opacity-70 max-md:hidden"
+                  title="Drag to reorder"
+                  aria-hidden="true"
+                >
+                  <svg [lucideIcon]="grip" [size]="12"></svg>
+                </span>
+              }
               <span class="flex w-[15px] shrink-0 items-center justify-center" [style.color]="entry.color" aria-hidden="true">
                 @if (emoji(entry.icon); as e) {
                   <span class="text-[13px] leading-none">{{ e }}</span>
@@ -145,6 +165,12 @@ type Dialog =
                     <button hlmDropdownMenuItem (triggered)="openEdit(entry)">
                       <svg [lucideIcon]="pencil" [size]="14" class="text-muted-foreground"></svg> Edit
                     </button>
+                    <button hlmDropdownMenuItem [disabled]="i === 0 || busy()" (triggered)="move(g.id, i, i - 1)">
+                      <svg [lucideIcon]="moveUp" [size]="14" class="text-muted-foreground"></svg> Move up
+                    </button>
+                    <button hlmDropdownMenuItem [disabled]="last || busy()" (triggered)="move(g.id, i, i + 1)">
+                      <svg [lucideIcon]="moveDown" [size]="14" class="text-muted-foreground"></svg> Move down
+                    </button>
                     <button
                       hlmDropdownMenuItem
                       variant="destructive"
@@ -159,6 +185,7 @@ type Dialog =
               }
             </div>
           }
+          </div>
         </section>
       }
     </div>
@@ -262,6 +289,9 @@ export class WorkflowSection {
   protected readonly pencil = LucidePencil;
   protected readonly trash = LucideTrash2;
   protected readonly info = LucideInfo;
+  protected readonly grip = LucideGripVertical;
+  protected readonly moveUp = LucideMoveUp;
+  protected readonly moveDown = LucideMoveDown;
 
   protected readonly current = signal<StatusSubject>('issue');
   protected readonly dlg = signal<Dialog | null>(null);
@@ -385,6 +415,28 @@ export class WorkflowSection {
         await this.store.deleteStatus(this.current(), entry.id);
       },
     });
+  }
+
+  protected drop(groupId: string, event: CdkDragDrop<unknown>): void {
+    this.move(groupId, event.previousIndex, event.currentIndex);
+  }
+
+  /**
+   * Move a status within its category. The saved order is the categories in flow order, each in the order
+   * shown here, so boards, menus and filters list statuses the way this page does. A status never leaves
+   * its category: that would take a type change, which reordering must not do.
+   */
+  protected move(groupId: string, from: number, to: number): void {
+    if (from === to || this.busy()) return;
+    const groups = this.groups().map((g) => ({ id: g.id, ids: g.entries.map((e) => e.id) }));
+    const group = groups.find((g) => g.id === groupId);
+    if (!group || to < 0 || to >= group.ids.length) return;
+    moveItemInArray(group.ids, from, to);
+    const order = groups.flatMap((g) => g.ids);
+    // a status whose type no category lists keeps its place at the end
+    for (const entry of this.entries()) if (!order.includes(entry.id)) order.push(entry.id);
+    this.busy.set(true);
+    void this.store.reorderStatuses(this.current(), order).finally(() => this.busy.set(false));
   }
 
   protected setType(type: string): void {

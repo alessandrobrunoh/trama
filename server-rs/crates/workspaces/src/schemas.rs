@@ -885,6 +885,40 @@ pub struct UpdateStatusBody {
     pub color: Field,
 }
 
+/// Most ids a status reorder may list (the seeds plus the extra statuses a catalog can hold).
+pub const STATUS_REORDER_MAX: usize = 100;
+
+/// `POST /w/{slug}/statuses/{subject}/reorder`.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct ReorderStatusesBody {
+    /// Every status id of the catalog, in its new order.
+    #[serde(default)]
+    #[schema(value_type = Vec<String>)]
+    pub ids: Field,
+}
+
+impl ReorderStatusesBody {
+    /// The ids, as an array of at most [`STATUS_REORDER_MAX`] strings.
+    ///
+    /// # Errors
+    ///
+    /// 400 listing every failed rule.
+    pub fn validate(self) -> Result<Vec<String>, AppError> {
+        let mut c = Checks::new();
+        v::string_array(&mut c, Required, "ids", &self.ids, Some(64));
+        let len = match self.ids.as_value() {
+            Some(Value::Array(items)) => items.len(),
+            _ => 0,
+        };
+        c.check(
+            len <= STATUS_REORDER_MAX,
+            format!("ids must contain no more than {STATUS_REORDER_MAX} elements"),
+        );
+        finish(c)?;
+        Ok(v::strings(&self.ids))
+    }
+}
+
 /// A validated [`UpdateStatusBody`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StatusPatch {
@@ -1002,6 +1036,18 @@ mod tests {
             None
         );
         assert!(body::<UpdateStatusBody>(json!({ "color": "blue" })).validate().is_err());
+        assert_eq!(
+            body::<ReorderStatusesBody>(json!({ "ids": ["todo", "backlog"] })).validate().unwrap(),
+            vec!["todo".to_owned(), "backlog".to_owned()]
+        );
+        for bad in [
+            json!({}),
+            json!({ "ids": "todo" }),
+            json!({ "ids": ["todo", 1] }),
+            json!({ "ids": vec!["a"; STATUS_REORDER_MAX + 1] }),
+        ] {
+            assert!(body::<ReorderStatusesBody>(bad.clone()).validate().is_err(), "{bad}");
+        }
         assert!(body::<UpdateLabelBody>(json!({ "archived": "yes" })).validate().is_err());
     }
 

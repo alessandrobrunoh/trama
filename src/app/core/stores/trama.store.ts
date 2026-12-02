@@ -80,9 +80,10 @@ import type {
   WorkspaceLabel,
   WorkspaceSnapshot,
 } from '../contracts/domain';
-import type { Capability, ShareLevel } from '../contracts/domain';
+import type { Capability, ShareLevel, StatusSubject } from '../contracts/domain';
 import {
   GUEST_ROLE_ID,
+  STATUS_CATALOG_KEY,
   findWorkspaceRole,
   resolveWorkspaceSettings,
   roleCanWrite,
@@ -1374,6 +1375,31 @@ export class TramaStore {
   /** Rename a status or change its icon or color (admin). */
   async updateStatus(subject: string, id: ID, input: UpdateStatusInput): Promise<boolean> {
     return this.write('update status', (s) => this.api.workspaces.updateStatus(s, subject, id, input), {
+      onResult: (ws) => this.applyWorkspace(ws),
+    }).then((r) => !!r);
+  }
+
+  /**
+   * Set the order a catalog's statuses are listed in everywhere (admin). `ids` names every status once.
+   * The new order shows at once and is undone if the API refuses it.
+   */
+  async reorderStatuses(subject: StatusSubject, ids: readonly ID[]): Promise<boolean> {
+    const key = STATUS_CATALOG_KEY[subject];
+    const entries = this.settings().statuses[key];
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const next = ids.map((id) => byId.get(id)).filter((entry) => !!entry);
+    if (next.length !== entries.length || next.every((entry, i) => entry === entries[i])) return false;
+    const before = this._workspace();
+    this._workspace.update((cur) =>
+      cur
+        ? {
+            ...cur,
+            settings: { ...cur.settings, statuses: { ...this.settings().statuses, [key]: next } },
+          }
+        : cur,
+    );
+    return this.write('reorder statuses', (s) => this.api.workspaces.reorderStatuses(s, subject, ids), {
+      tx: { rollback: () => this._workspace.set(before) },
       onResult: (ws) => this.applyWorkspace(ws),
     }).then((r) => !!r);
   }
