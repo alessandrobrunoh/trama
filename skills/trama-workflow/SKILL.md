@@ -19,7 +19,12 @@ When the user describes work but names no task, search first. If nothing matches
 
 ## 3. Link and start
 
-Link the current thread (`trama link <ID> --thread <current>`, MCP `link_thread`). One task has one thread: if it is linked to another, ask the user, then create a subtask with `trama sub <ID> "<title>" --link`. Then `trama status <ID> in-progress` (MCP `start_work`). Respect each task's state; keep going on independent tasks when one is blocked.
+Check the task's `threadUrl` and link the current Delta thread (`trama link <ID> --thread <current>`,
+MCP `link_thread`) when it is empty; `/trama <ID>` must not leave a task without a thread link. If it
+already links to this thread, do nothing. One task has at most one thread: if it is linked to another,
+ask the user, then create a subtask with `trama sub <ID> "<title>" --link`. Then
+`trama status <ID> in-progress` (MCP `start_work`). Respect each task's state; keep going on
+independent tasks when one is blocked.
 
 ## 4. Work and sync
 

@@ -14,8 +14,11 @@ Use the MCP tool when connected, otherwise the `trama` CLI (`trama-cli`). Both d
 Read `.trama` first (see "Repository scope"), then, for the task `<ID>`:
 
 1. **Read.** CLI `trama show <ID> --json`; MCP `get_context {id, subtasks: true, comments: true}` and `find_decisions {issue}`. Read the task, its subtasks and the past decisions before coding.
-2. **Link the thread.** CLI `trama link <ID> --thread <current>`; MCP `link_thread {issue, threadUrl}`.
-   - A task has at most one thread. If it is already linked to this thread, do nothing.
+2. **Ensure this task is linked to the current Delta thread.** Read the task's `threadUrl`. If it is
+   empty, link this thread now: CLI `trama link <ID> --thread <current>`; MCP
+   `link_thread {issue, threadUrl}`. Do not leave a task unlinked just because it had no thread when
+   `/trama <ID>` was invoked.
+   - If it is already linked to this thread, do nothing.
    - If it is linked to another thread (409 `thread_already_linked`), stop and ask the user: "TRM-128 already has a thread. Create subtask "<title>" and link it there?" Only after they agree: CLI `trama sub <ID> "<title>" --link`; MCP `create_task {parentId: <ID>, title, threadUrl}` with the parent's project and kind. Then continue on the new subtask. Never unlink or overwrite the other thread.
 3. **Start.** CLI `trama status <ID> in-progress`; MCP `start_work {key}` (loads the context and sets `in_progress`). This is the only status you ever set. Never change any other status: not `in_review`, not `done`, not on other tasks.
 4. **Sync after every turn that edits files.** CLI `trama sync <ID> --summary "<what changed, what remains>" --files-from-git` (add `--decision "<text>@path,path"` for each decision and `--turns N`); MCP `sync_thread {issue, summary, files, decisions, turns}`. The summary replaces the previous one, so always send the whole current summary. Skip it on turns that edit nothing.
@@ -58,7 +61,11 @@ Keep full transcripts and detailed execution logs in execution tools, not Trama.
 
 ## Repository scope
 
-Before resolving tasks for a checkout, read `.trama` at the Git repository root. If it exists, matches the checkout's normalized remote, and has a workspace and project ID, use that scope for task lookups instead of searching all projects. The `trama-project-context` skill defines the setup questions, file format and stale-mapping behavior. If `.trama` is absent or incomplete, follow that skill, ask the user, and create it after they answer.
+Before resolving tasks for a checkout, read `.trama` at the Git repository root. If it exists, matches
+the checkout's normalized remote, and has a workspace and project ID, use that scope for task lookups
+instead of searching all projects. The `trama-project-context` skill defines the setup questions, file
+format and stale-mapping behavior. If `.trama` is absent or incomplete, follow that skill and ask for
+clarification; create the file only when the user explicitly requests or confirms setup.
 
 "This project", from a git checkout, means the tasks of the project whose `repository` matches the checkout. Without `.trama`, call `list_projects` with `repository` set to the checkout's `owner/name`; one match is the project, several means ask, none means say so (never fall back to the Git host's issue list, never create a project). Then `find_work` with its `projectId`.
 

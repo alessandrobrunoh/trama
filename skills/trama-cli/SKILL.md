@@ -12,7 +12,10 @@ Use the CLI for the same flow described in `trama` (`/trama TRM-128`): a Task is
 Read `.trama` first (below). For the task `<ID>` (`TRM-128`, `TRM-128.3`):
 
 1. `trama show <ID> --json`: read the task, subtasks, decisions and record.
-2. `trama link <ID> --thread <current>`: link this thread. If the task already links another thread it exits non-zero ("already linked"): ask the user, then `trama sub <ID> "<title>" --link` and continue on the new subtask.
+2. Check `task.threadUrl`. If empty, `trama link <ID> --thread <current>` to attach this Delta thread;
+   do not leave the task unlinked when `/trama <ID>` starts work. If it already links this thread,
+   do nothing. If it links another thread, the command exits non-zero ("already linked"): ask the user,
+   then `trama sub <ID> "<title>" --link` and continue on the new subtask.
 3. `trama status <ID> in-progress`: the only status you ever set. Never set `in_review` or `done`.
 4. After each turn that edits files: `trama sync <ID> --summary "…" --files-from-git`.
 5. When you open a PR: `trama sync <ID> --pr <url>`.
@@ -84,7 +87,18 @@ If not signed in, ask the user to authenticate. Never print, log, or commit cred
 
 ## Read before writing
 
-At the Git repository root, read `.trama` before looking up tasks. It is TOML. If it matches the current checkout, use its `workspace` and `project_id` rather than searching every project. Scope CLI task lists with `--project-id` (and `--workspace` when needed), for example `trama task list --project-id prj_1 --q "login timeout"`. If `.trama` is missing or incomplete, ask the user for the workspace, project ID, and confirmation of the repository remote before creating it (`trama project list --repository owner/name` finds the project whose repository matches). After they reply, create `.trama` using this format:
+At the Git repository root, read `.trama` before looking up tasks. It is TOML. If its repository
+matches the current checkout, validate that the saved workspace is accessible and that the project
+still resolves in that workspace with the expected repository association. Use its `workspace` and
+`project_id` rather than searching every project. Scope CLI task lists with `--project-id` (and
+`--workspace` when needed), for example `trama task list --project-id prj_1 --q "login timeout"`.
+
+If `.trama` is missing or incomplete, do not create it during ordinary task lookup. Ask the user to
+clarify the intended workspace, project ID, and repository remote. Create or refresh the file only
+when the user explicitly requests setup or confirms it. Resolve projects only within the selected
+workspace (`trama project list --repository owner/name`); if the result is ambiguous, inaccessible,
+stale, or does not match the repository, ask the user rather than guessing or falling back to another
+workspace. After confirmation and validation, use this format:
 
 ```toml
 schema_version = 1
@@ -94,7 +108,8 @@ project_id = "prj_project-id"
 project_name = "Project name"
 ```
 
-Use the `trama-project-context` skill when available. Never save credentials in `.trama`, and do not silently replace a stale mapping.
+Use the `trama-project-context` skill when available. Never save credentials in `.trama`, and do not
+silently replace a stale mapping.
 
 Find matching tasks within the saved project scope and read their context (`trama show`) before creating or updating anything. When the user names multiple tasks, read each one and update the ones affected.
 
