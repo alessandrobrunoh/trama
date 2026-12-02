@@ -12,10 +12,13 @@ Use the CLI for the same flow described in `trama` (`/trama TRM-128`): a Task is
 Read `.trama` first (below). For the task `<ID>` (`TRM-128`, `TRM-128.3`):
 
 1. `trama show <ID> --json`: read the task, subtasks, decisions and record.
-2. Check `task.threadUrl`. If empty, `trama link <ID> --thread <current>` to attach this Delta thread;
-   do not leave the task unlinked when `/trama <ID>` starts work. If it already links this thread,
-   do nothing. If it links another thread, the command exits non-zero ("already linked"): ask the user,
-   then `trama sub <ID> "<title>" --link` and continue on the new subtask.
+2. Check `task.threadUrl`. If empty, use `DELTA_THREAD_URL`, or get the current ID from
+   `DELTA_CURRENT_THREAD_ID` / `delta thread tree`, then run
+   `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"` with `TRAMA_THREAD_URL_BASE` configured.
+   Do not guess the base URL; ask for the full URL/configuration if neither is available. Do not leave
+   the task unlinked when `/trama <ID>` starts work. If it already links this thread, do nothing. If it
+   links another thread, the command exits non-zero ("already linked"): ask the user, then
+   `trama sub <ID> "<title>" --link` and continue on the new subtask.
 3. `trama status <ID> in-progress`: the only status you ever set. Never set `in_review` or `done`.
 4. After each turn that edits files: `trama sync <ID> --summary "…" --files-from-git`.
 5. When you open a PR: `trama sync <ID> --pr <url>`.
@@ -43,7 +46,11 @@ The current thread is the environment variable `DELTA_THREAD_URL` (`link`, `sub 
 | `trama time stop`, `trama time status` | Stop or show the running timer. |
 | `trama time suggestions` | List suggested entries from `sync`; `trama time suggestions accept <entry-id>` accepts one (the owner only). |
 
-Start or log time only when the user asks. Suggested entries count nothing until a person accepts them.
+After setting the task `in_progress`, check timer status and start a timer for it if none is running.
+If this task already has the timer, leave it running; ask before switching from another task, since
+starting a new timer can stop the current one. If the timer route rejects the credential, tell the
+user that a user-authenticated token is required. Suggested entries count nothing until a person
+accepts them.
 
 ## Connect and discover
 
@@ -115,7 +122,7 @@ Find matching tasks within the saved project scope and read their context (`tram
 
 ## Write carefully
 
-Record progress with `trama sync`, not with comments: the summary, files, decisions and PR belong to the record. Use comments (`trama comment create`) only for a question or note a person must see, such as an open decision or a blocker. Include clear task context, valid catalog values, and only justified optional fields in task create/update. Attach other artifacts (builds, test reports) to the relevant task with `trama artifact create`. Do not set `in_review` or `done`: the person moves the task after reviewing the PR you attached with `sync --pr`.
+Record progress with `trama sync`, not with comments: the summary, files, decisions and PR belong to the record. Use comments (`trama comment create`) only for a question or note a person must see, such as an open decision or a blocker. Include clear task context, valid catalog values, and only justified optional fields in task create/update. Attach other artifacts (builds, test reports) to the relevant task with `trama artifact create`. Do not set `in_review` or `done`: the person moves the task after reviewing the PR you attached with `sync --pr`. A confirmed land/merge event means the change has been merged, but merge state does not advance the task status automatically; report the actual workspace status label (for example, `backlog` or `draft`) if it has not moved.
 
 When the user asks to write up what a thread settled, publish it as a project doc: `trama docs push <PROJECT> --title "<title>" --file body=doc.md --source-url "$DELTA_THREAD_URL" --source-label "<thread title>" --source-turns <N>`. The same title publishes a new revision; `trama docs list <PROJECT>` lists them (see the `trama` skill, "Project docs").
 

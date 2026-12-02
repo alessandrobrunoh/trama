@@ -16,15 +16,19 @@ If the user only describes the work, use `find_work` or `search` for matching ta
 ## 2. Link your thread
 
 Check the task's `threadUrl`. If it is empty, link the current Delta thread before starting work:
-CLI `trama link <ID> --thread <current>`; MCP `link_thread {issue, threadUrl}`. The current thread is
-`DELTA_THREAD_URL`; if unset, ask the user for the link once. A task without a thread is not a reason
-to skip linking when `/trama <ID>` is invoked.
+CLI `trama link <ID> --thread "$DELTA_CURRENT_THREAD_ID"`; MCP `link_thread {issue, threadUrl}`. Use
+`DELTA_THREAD_URL` when provided; otherwise get the current ID from `DELTA_CURRENT_THREAD_ID` or
+`delta thread tree`. The CLI resolves a bare ID with `TRAMA_THREAD_URL_BASE`. If neither a full URL
+nor a configured base is available, ask the user for the URL/configuration instead of guessing.
+A task without a thread is not a reason to skip linking when `/trama <ID>` is invoked.
 
 A task links one thread. If it is linked to another one (409 `thread_already_linked`), do not relink. Ask the user whether to create a subtask for your work; once they agree, `trama sub <ID> "<title>" --link` or `create_task {parentId, title, threadUrl}`, and work on the subtask from then on.
 
 ## 3. Mark the start
 
-CLI `trama status <ID> in-progress`; MCP `start_work {key}` (it loads the context and sets the task `in_progress`; completed and canceled tasks are left unchanged). Pass `plan` only to leave a one or two sentence comment for people. Respect the task's state: do not overwrite a person's assignment or status, and read recent comments for instructions or open questions before coding. In progress is the only status you set.
+CLI `trama status <ID> in-progress`; MCP `start_work {key}` (it loads the context and sets the task `in_progress`; completed and canceled tasks are left unchanged). Status labels can differ by workspace, so report the returned label instead of assuming `backlog` or `draft`. Pass `plan` only to leave a one or two sentence comment for people. Respect the task's state: do not overwrite a person's assignment or status, and read recent comments for instructions or open questions before coding. In progress is the only status you set.
+
+Immediately after the task enters `in_progress`, check the signed-in user's timer and start this task's timer if none is running. If this task already has the running timer, leave it alone. If another task is timed, ask before switching because starting a new timer can stop the current one. If the credential cannot use the timer route, report that a user-authenticated token is needed.
 
 If the work depends on an answer only a person can give, ask the user in your reply and leave a comment on the task stating the open question. Continue with independent work meanwhile.
 

@@ -33,6 +33,11 @@ When you open a PR: `trama sync <ID> --pr <url>` (or `owner/repo#123`), MCP `syn
 
 You set `in_progress` when you start, and nothing else. Never set `in_review` or `done`: the person moves the task after reviewing the PR. If the task is blocked, say so in your reply and in a comment.
 
+A confirmed land/merge event means the change has been merged; report it as merged with its evidence.
+Merge state and task status are independent, so a merged task can still show its workspace's prior
+status (such as `backlog` or `draft`) until a person moves it. Use the actual returned status label;
+do not change the task status to make it match the merge.
+
 ## Comments
 
 Use `add_comment` (or `report_progress {comment}`) only for a question or a note a person must see: an open decision, a blocker, something you could not verify. Say it plainly. Do not repeat the sync summary as a comment. Full transcripts and execution logs belong in execution tools.
