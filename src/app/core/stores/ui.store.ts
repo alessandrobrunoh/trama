@@ -16,11 +16,11 @@ export type ModalKind =
 /** How a sidebar entry is shown: always, only while it has a badge, or not at all. */
 export type SidebarVisibility = 'always' | 'badged' | 'hidden';
 export type SidebarBadgeStyle = 'count' | 'dot';
-export type SidebarSection = 'personal' | 'workspace';
 
 const SIDEBAR_VISIBILITIES = ['always', 'badged', 'hidden'] as const;
 const SIDEBAR_BADGE_STYLES = ['count', 'dot'] as const;
-const SIDEBAR_SECTIONS = ['personal', 'workspace'] as const;
+const SIDEBAR_ORDER_GROUPS = ['personal', 'workspace'] as const;
+type SidebarOrderGroup = (typeof SIDEBAR_ORDER_GROUPS)[number];
 
 /** What the global "create" dialog creates. */
 export type CreateKind = 'issue' | 'artifact' | 'view' | 'project';
@@ -51,7 +51,7 @@ interface PersistedUi {
   /** Per sidebar entry (path segment); missing means "always". */
   sidebarVisibility: Record<string, SidebarVisibility>;
   /** Custom order per section (path segments); entries not listed keep their default place after these. */
-  sidebarOrder: Record<SidebarSection, string[]>;
+  sidebarOrder: Record<SidebarOrderGroup, string[]>;
 }
 
 function readVisibility(value: unknown): Record<string, SidebarVisibility> {
@@ -63,10 +63,10 @@ function readVisibility(value: unknown): Record<string, SidebarVisibility> {
   return out;
 }
 
-function readOrder(value: unknown): Record<SidebarSection, string[]> {
-  const out: Record<SidebarSection, string[]> = { personal: [], workspace: [] };
+function readOrder(value: unknown): Record<SidebarOrderGroup, string[]> {
+  const out: Record<SidebarOrderGroup, string[]> = { personal: [], workspace: [] };
   if (value && typeof value === 'object')
-    for (const section of SIDEBAR_SECTIONS) {
+    for (const section of SIDEBAR_ORDER_GROUPS) {
       const list = (value as Record<string, unknown>)[section];
       if (Array.isArray(list)) out[section] = list.filter((x): x is string => typeof x === 'string');
     }
@@ -93,7 +93,7 @@ export class UiStore {
   readonly sidebarVisibility = signal<Record<string, SidebarVisibility>>(
     readVisibility(this.persisted?.sidebarVisibility),
   );
-  readonly sidebarOrder = signal<Record<SidebarSection, string[]>>(
+  readonly sidebarOrder = signal<Record<SidebarOrderGroup, string[]>>(
     readOrder(this.persisted?.sidebarOrder),
   );
   /** Bumped when the person asks to see the setup checklist again; the OnboardingStore reacts (it is not in the initial bundle). */
@@ -151,7 +151,7 @@ export class UiStore {
     });
   }
   /** Stores the full order of one section (the segments as currently listed, after a move). */
-  setSidebarOrder(section: SidebarSection, segments: string[]): void {
+  setSidebarOrder(section: SidebarOrderGroup, segments: string[]): void {
     this.sidebarOrder.update((o) => ({ ...o, [section]: segments }));
   }
   resetSidebarLayout(): void {
