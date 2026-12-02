@@ -169,7 +169,7 @@ async fn update_workspace(
     Ok(Json(WorkspaceWithRole::new(&saved, ctx.role.clone())))
 }
 
-/// Workspace customization (estimate scale, icon, week start, time zone). Admin.
+/// Workspace customization (estimate scale, task rules, icon, week start, time zone). Admin.
 #[utoipa::path(
     patch,
     path = "/api/w/{slug}/settings",
