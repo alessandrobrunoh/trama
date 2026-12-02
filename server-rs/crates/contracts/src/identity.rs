@@ -438,6 +438,41 @@ pub struct Favorite {
     pub created_at: IsoDate,
 }
 
+// ───────────────────────────── Sidebar preferences ─────────────────────────────
+
+string_enum! {
+    /// Parts of the desktop sidebar a person can hide.
+    pub enum SidebarSection {
+        Overview = "overview",
+        Inbox = "inbox",
+        Timer = "timer",
+        Assistant = "assistant",
+        Tasks = "tasks",
+        Projects = "projects",
+        Views = "views",
+        Shared = "shared",
+        Agent = "agent",
+    }
+}
+
+/// `SIDEBAR_SECTIONS`.
+pub const SIDEBAR_SECTIONS: &[SidebarSection] = SidebarSection::ALL;
+/// Most projects one person can hide from the sidebar of a workspace.
+pub const MAX_SIDEBAR_HIDDEN_PROJECTS: usize = 500;
+
+/// What one person hides from their sidebar in one workspace. Private to its owner.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SidebarPreferences {
+    /// Projects left out of the sidebar's Projects list: own ones, or shared ones placed here.
+    pub hidden_project_ids: Vec<Id>,
+    /// Sections left out of the sidebar.
+    pub hidden_sections: Vec<SidebarSection>,
+    /// Last change; absent until the person changes anything.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<IsoDate>,
+}
+
 // ───────────────────────────── External identities ─────────────────────────────
 
 string_enum! {
