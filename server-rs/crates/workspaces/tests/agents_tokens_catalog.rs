@@ -7,9 +7,10 @@ mod common;
 use axum::http::StatusCode;
 use sea_orm::{ActiveModelTrait, EntityTrait, Set};
 use serde_json::{Value, json};
+use trama_auth::tokens::{KEPT_REQUESTS, record_request};
 use trama_contracts::labels::LabelScope;
 use trama_contracts::roles::TokenScope;
-use trama_entities::{api_tokens, issues};
+use trama_entities::{api_token_requests, api_tokens, issues};
 
 use common::{Req, World, agent, custom_token, people, token};
 
@@ -154,6 +155,79 @@ async fn tokens_are_listed_per_person_and_never_show_a_secret_again() {
         w.send(post(&p.viewer, json!({ "name": "no" }))).await.status,
         StatusCode::FORBIDDEN
     );
+    w.drop().await;
+}
+
+#[tokio::test]
+async fn token_activity_logs_its_requests_and_goes_with_the_token() {
+    let Some(w) = World::new().await else { return };
+    let p = people(&w).await;
+    let made = w
+        .send(
+            Req::post("/api/w/acme/tokens")
+                .session(&p.member)
+                .json(json!({ "name": "ci", "scope": "read" })),
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{:?}", made.body);
+    let secret = made.body["secret"].as_str().unwrap().to_owned();
+    let id = made.body["token"]["id"].as_str().unwrap().to_owned();
+    let activity = format!("/api/w/acme/tokens/{id}/activity");
+
+    let fresh = w.send(Req::get(&activity).session(&p.member)).await;
+    assert_eq!(fresh.status, StatusCode::OK, "{:?}", fresh.body);
+    assert_eq!(fresh.body, json!({ "requests": [], "usage": [] }));
+
+    // a read, then a write the read scope refuses: both are logged, newest first
+    assert_eq!(w.send(Req::get("/api/w/acme").bearer(&secret)).await.status, StatusCode::OK);
+    let refused =
+        w.send(Req::post("/api/w/acme/tokens").bearer(&secret).json(json!({ "name": "x" }))).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let log = w.send(Req::get(&activity).session(&p.member)).await;
+    let requests = log.body["requests"].as_array().unwrap();
+    // the browser session's own requests are not part of it
+    assert_eq!(requests.len(), 2, "{:?}", log.body);
+    assert_eq!(
+        (&requests[0]["method"], &requests[0]["path"], &requests[0]["status"]),
+        (&json!("POST"), &json!("/api/w/acme/tokens"), &json!(403))
+    );
+    assert_eq!(
+        (&requests[1]["method"], &requests[1]["path"], &requests[1]["status"]),
+        (&json!("GET"), &json!("/api/w/acme"), &json!(200))
+    );
+    assert!(requests[0]["at"].as_str().is_some_and(|at| at.ends_with('Z')));
+    // the refused write still counted toward today's writes
+    let today = chrono::Utc::now().date_naive().to_string();
+    assert_eq!(log.body["usage"], json!([{ "day": today, "writes": 1 }]));
+
+    // like revoking: someone else's token looks missing, admins see any
+    assert_eq!(w.send(Req::get(&activity).session(&p.viewer)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(w.send(Req::get(&activity).session(&p.admin)).await.status, StatusCode::OK);
+
+    // revoking removes the log with the token
+    let url = format!("/api/w/acme/tokens/{id}");
+    assert_eq!(w.send(Req::delete(&url).session(&p.member)).await.status, StatusCode::NO_CONTENT);
+    assert!(api_token_requests::Entity::find().all(w.db()).await.unwrap().is_empty());
+    assert_eq!(w.send(Req::get(&activity).session(&p.member)).await.status, StatusCode::NOT_FOUND);
+    w.drop().await;
+}
+
+#[tokio::test]
+async fn token_request_log_keeps_only_the_newest() {
+    let Some(w) = World::new().await else { return };
+    let p = people(&w).await;
+    let made = w
+        .send(Req::post("/api/w/acme/tokens").session(&p.member).json(json!({ "name": "busy" })))
+        .await;
+    let id = made.body["token"]["id"].as_str().unwrap().to_owned();
+    for n in 0..KEPT_REQUESTS + 5 {
+        record_request(w.db(), &id, "GET", &format!("/r/{n}"), 200).await.unwrap();
+    }
+    let rows = api_token_requests::Entity::find().all(w.db()).await.unwrap();
+    assert_eq!(u64::try_from(rows.len()).unwrap(), KEPT_REQUESTS);
+    // the five oldest went
+    assert!(!rows.iter().any(|r| r.path == "/r/4"));
+    assert!(rows.iter().any(|r| r.path == "/r/5"));
     w.drop().await;
 }
 

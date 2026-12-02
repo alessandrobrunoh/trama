@@ -15,6 +15,7 @@
 pub mod prelude;
 
 pub mod agents;
+pub mod api_token_requests;
 pub mod api_token_usage;
 pub mod api_tokens;
 pub mod artifact_sources;

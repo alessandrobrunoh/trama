@@ -16,7 +16,7 @@ use sea_orm::{
 use serde_json::{Map, Value, json};
 use trama_auth::member_access::{apply_project_scope, current_access};
 use trama_auth::personal_workspace::{RESERVED_SLUGS, is_valid_slug};
-use trama_auth::tokens::{ApiTokenView, NewToken, create_token, revoke};
+use trama_auth::tokens::{ApiTokenView, NewToken, TokenActivity, activity, create_token, revoke};
 use trama_auth::{AuthInfo, WorkspaceContext, WorkspaceWithRole, permissions};
 use trama_common::util::{is_unique_violation, slugify};
 use trama_contracts::access::{
@@ -1081,17 +1081,39 @@ pub async fn remove_token(
     id: &str,
     only_user_id: Option<&str>,
 ) -> Result<(), AppError> {
-    let token = api_tokens::Entity::find_by_id(id.to_owned())
+    let token = visible_token(db, workspace_id, id, only_user_id).await?;
+    revoke(db, &token.id).await?;
+    Ok(())
+}
+
+/// A token's newest requests and daily writes; `only_user_id` as in [`remove_token`].
+///
+/// # Errors
+///
+/// 404 `Token "<id>" not found`.
+pub async fn token_activity(
+    db: &impl ConnectionTrait,
+    workspace_id: &str,
+    id: &str,
+    only_user_id: Option<&str>,
+) -> Result<TokenActivity, AppError> {
+    let token = visible_token(db, workspace_id, id, only_user_id).await?;
+    Ok(activity(db, &token.id).await?)
+}
+
+/// The token of this workspace, if `only_user_id` (when set) created it; 404 otherwise.
+async fn visible_token(
+    db: &impl ConnectionTrait,
+    workspace_id: &str,
+    id: &str,
+    only_user_id: Option<&str>,
+) -> Result<api_tokens::Model, AppError> {
+    api_tokens::Entity::find_by_id(id.to_owned())
         .filter(api_tokens::Column::WorkspaceId.eq(workspace_id))
         .one(db)
-        .await?;
-    match token {
-        Some(t) if only_user_id.is_none_or(|u| t.created_by_user_id.as_deref() == Some(u)) => {
-            revoke(db, id).await?;
-            Ok(())
-        }
-        _ => Err(AppError::entity_not_found("Token", id)),
-    }
+        .await?
+        .filter(|t| only_user_id.is_none_or(|u| t.created_by_user_id.as_deref() == Some(u)))
+        .ok_or_else(|| AppError::entity_not_found("Token", id))
 }
 
 /// Mints a token (`TokensController.create`): resolves the scope and permissions, refuses

@@ -21,7 +21,8 @@
 //!    role gate with the token scope cap, then the member grant (403 each).
 //!
 //! The handler then runs with the member access and upload caller of the request in their
-//! task-locals.
+//! task-locals. Once a request made with an API token is answered, refused or not, it goes to
+//! that token's request log ([`tokens::record_request`]).
 
 use std::sync::{Arc, LazyLock};
 
@@ -137,10 +138,35 @@ async fn run(State(guard): State<Arc<Guard>>, req: Request, next: Next) -> Respo
         )),
     };
     let (mut parts, body) = req.into_parts();
-    let passed = match check(&guard.state, &entry, &mut parts).await {
-        Ok(passed) => passed,
-        Err(err) => return err.into_response(),
+    let checked = check(&guard.state, &entry, &mut parts).await;
+    let used = parts.extensions.remove::<TokenUse>().map(|TokenUse(id)| {
+        let path = parts
+            .extensions
+            .get::<OriginalUri>()
+            .map_or_else(|| parts.uri.path().to_owned(), |u| u.path().to_owned());
+        (id, path)
+    });
+    let response = match checked {
+        Ok(passed) => serve(passed, parts, body, next).await,
+        Err(err) => err.into_response(),
     };
+    if let Some((token_id, path)) = used {
+        let status = response.status().as_u16();
+        if let Err(err) =
+            tokens::record_request(&guard.state.db, &token_id, method.as_str(), &path, status).await
+        {
+            tracing::warn!(token = %token_id, error = %err, "could not record the token request");
+        }
+    }
+    response
+}
+
+/// Marks a request made with an API token, so [`run`] logs it once it is answered.
+#[derive(Clone)]
+struct TokenUse(String);
+
+/// Runs the handler of a request that passed the guard.
+async fn serve(passed: Passed, mut parts: Parts, body: axum::body::Body, next: Next) -> Response {
     let access = passed.ctx.as_ref().and_then(|c| c.access_arc());
     let caller = passed.ctx.as_ref().map(|ctx| {
         Arc::new(UploadCaller {
@@ -214,6 +240,10 @@ async fn check(
     let auth = authenticate(state, headers)
         .await?
         .ok_or_else(|| AppError::new(StatusCode::UNAUTHORIZED, AUTH_REQUIRED))?;
+    if let Some(token) = &auth.token {
+        parts.extensions.insert(TokenUse(token.row.id.clone()));
+    }
+    let headers = &parts.headers;
 
     if mutating && auth.method == AuthMethod::Session {
         if !session_allows_content_type(
