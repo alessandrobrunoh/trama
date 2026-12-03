@@ -21,16 +21,23 @@ const LEVEL_MIX = [0, 24, 46, 70, 94] as const;
       (keydown)="onKey($event)"
       (blur)="active.set(null)"
     >
-      <div class="grid items-center gap-[2px]" [style.grid-template-columns]="'2.25rem repeat(' + columns().length + ', minmax(0, 1fr))'" aria-hidden="true">
+      <div
+        class="grid min-w-0 items-center gap-[2px]"
+        [style.grid-template-columns]="'2.25rem repeat(' + columns().length + ', minmax(0, 1fr))'"
+        aria-hidden="true"
+      >
         <span></span>
         @for (c of columns(); track $index) {
-          <span class="text-faint text-center font-mono text-[10px] leading-4 whitespace-nowrap tabular-nums">{{ $index % colStep() === 0 ? c : '' }}</span>
+          <span
+            class="text-faint text-center font-mono text-[10px] leading-4 whitespace-nowrap tabular-nums"
+            >{{ $index % colStep() === 0 ? c : '' }}</span
+          >
         }
         @for (r of rows(); track r; let ri = $index) {
           <span class="text-faint pe-1 font-mono text-[10.5px]">{{ r }}</span>
           @for (c of columns(); track $index; let ci = $index) {
             <span
-              class="h-5 transition-[outline-color]"
+              class="min-w-0 h-5 transition-[outline-color]"
               [style.background]="color(cell(ri, ci))"
               [class.outline-2]="isActive(ri, ci)"
               [class.outline-foreground]="isActive(ri, ci)"
@@ -42,8 +49,13 @@ const LEVEL_MIX = [0, 24, 46, 70, 94] as const;
         }
       </div>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-        <p class="text-foreground min-h-4 font-mono text-[11px]" aria-live="polite">{{ readout() }}</p>
-        <div class="text-faint flex items-center gap-1.5 font-mono text-[10.5px]" aria-hidden="true">
+        <p class="text-foreground min-h-4 font-mono text-[11px]" aria-live="polite">
+          {{ readout() }}
+        </p>
+        <div
+          class="text-faint flex items-center gap-1.5 font-mono text-[10.5px]"
+          aria-hidden="true"
+        >
           <span>Less</span>
           @for (l of levels; track l) {
             <span class="size-3" [style.background]="levelColor(l)"></span>
@@ -53,7 +65,11 @@ const LEVEL_MIX = [0, 24, 46, 70, 94] as const;
       </div>
     </div>
     <table class="sr-only">
-      <caption>{{ ariaLabel() }}</caption>
+      <caption>
+        {{
+          ariaLabel()
+        }}
+      </caption>
       <thead>
         <tr>
           <th scope="col"></th>
@@ -82,13 +98,17 @@ export class Heatmap {
   readonly values = input.required<readonly (readonly number[])[]>();
   readonly format = input<(value: number) => string>((v) => String(v));
   /** What the readout says for a cell: row label, column label, formatted value. */
-  readonly describe = input<(row: string, col: string, value: string) => string>((r, c, v) => `${r}, ${c}: ${v}`);
+  readonly describe = input<(row: string, col: string, value: string) => string>(
+    (r, c, v) => `${r}, ${c}: ${v}`,
+  );
   readonly colStep = input(3);
   readonly ariaLabel = input('Heatmap');
 
   protected readonly levels = [0, 1, 2, 3, 4];
   protected readonly active = signal<[number, number] | null>(null);
-  private readonly max = computed(() => Math.max(0, ...this.values().map((r) => Math.max(0, ...r))));
+  private readonly max = computed(() =>
+    Math.max(0, ...this.values().map((r) => Math.max(0, ...r))),
+  );
 
   protected cell(r: number, c: number): number {
     return this.values()[r]?.[c] ?? 0;
@@ -105,7 +125,9 @@ export class Heatmap {
   }
 
   protected levelColor(level: number): string {
-    return level === 0 ? 'var(--secondary)' : `color-mix(in srgb, var(--chart-1) ${LEVEL_MIX[level]}%, transparent)`;
+    return level === 0
+      ? 'var(--secondary)'
+      : `color-mix(in srgb, var(--chart-1) ${LEVEL_MIX[level]}%, transparent)`;
   }
 
   protected isActive(r: number, c: number): boolean {

@@ -10,8 +10,14 @@ import {
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationStart, Router } from '@angular/router';
-import { LucideChevronLeft, LucideDynamicIcon, LucidePlus } from '@lucide/angular';
+import { NavigationEnd, NavigationStart, Router, RouterLink } from '@angular/router';
+import {
+  LucideBell,
+  LucideChevronLeft,
+  LucideDynamicIcon,
+  LucidePlus,
+  LucideSearch,
+} from '@lucide/angular';
 import { filter, map, startWith } from 'rxjs';
 import { FavoritesStore } from '../core/stores/favorites.store';
 import { TramaStore } from '../core/stores/trama.store';
@@ -39,55 +45,106 @@ const KEY_RE = /^[A-Z][A-Z0-9]*-\d+$/;
 @Component({
   selector: 'app-mobile-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, LucideDynamicIcon, PinButton],
-  host: { class: 'mobile-header md:hidden', '[class.mobile-header--collapsed]': 'collapsed()' },
+  imports: [NgTemplateOutlet, LucideDynamicIcon, PinButton, RouterLink],
+  host: {
+    class: 'mobile-header md:hidden',
+    '[class.mobile-header--collapsed]': 'collapsed()',
+    '[class.mobile-header--home]': 'isHome()',
+    '[class.mobile-header--hidden]':
+      'isTasks() || isInbox() || isTimeRoot() || isProjectsRoot() || isViewsRoot() || isAssistantRoot()',
+  },
   template: `
-    <div class="mobile-header__bar">
-      <div class="mobile-header__lead">
-        @if (!isRoot()) {
-          <button type="button" class="mobile-header__back" [attr.aria-label]="'Back to ' + parentLabel()" (click)="back()">
-            <svg [lucideIcon]="backIcon" [size]="26" aria-hidden="true"></svg>
-            <span class="mobile-header__back-label">{{ parentLabel() }}</span>
-          </button>
-        } @else {
-          <button type="button" class="mobile-header__avatar" aria-label="Open menu" (click)="openMenu()">
-            {{ workspaceInitial() }}
-          </button>
-        }
-      </div>
-      <h2 class="mobile-header__title" [class.mobile-header__title--shown]="!isRoot() || collapsed()" [class.font-mono]="mono()">
-        {{ title() }}
-      </h2>
-      <div class="mobile-header__end">
-        @if (pinTarget(); as t) {
-          <app-pin-button [type]="t.type" [subjectId]="t.id" />
-        }
-        @if (sync.live() === 'reconnecting' || sync.lastError()) {
-          <span class="mobile-header__sync" role="status" [title]="sync.lastError() ?? sync.label()">
-            <span class="bg-status-needs-input size-2 rounded-full"></span>
-            <span class="sr-only">{{ sync.label() }}</span>
-          </span>
-        }
-        <div class="mobile-header__actions">
-          @if (chrome.actions(); as tpl) {
-            <ng-container *ngTemplateOutlet="tpl" />
+    @if (isHome()) {
+      <header class="mobile-home-header">
+        <p class="mobile-home-header__workspace">{{ workspaceName() }}</p>
+        <div class="mobile-home-header__brand-row">
+          <button type="button" class="mobile-home-header__brand" (click)="openMenu()">Trama</button>
+          <a
+            class="mobile-home-header__notifications"
+            [routerLink]="['/', slug(), 'inbox']"
+            aria-label="Notifications"
+          >
+            <svg [lucideIcon]="bellIcon" [size]="23" aria-hidden="true"></svg>
+          </a>
+        </div>
+      </header>
+    } @else if (!isTasks()) {
+      <div class="mobile-header__bar">
+        <div class="mobile-header__lead">
+          @if (!isRoot()) {
+            <button
+              type="button"
+              class="mobile-header__back"
+              [attr.aria-label]="'Back to ' + parentLabel()"
+              (click)="back()"
+            >
+              <svg [lucideIcon]="backIcon" [size]="26" aria-hidden="true"></svg>
+              <span class="mobile-header__back-label">{{ parentLabel() }}</span>
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="mobile-header__avatar"
+              aria-label="Open menu"
+              (click)="openMenu()"
+            >
+              {{ workspaceInitial() }}
+            </button>
           }
         </div>
+        <h2
+          class="mobile-header__title"
+          [class.mobile-header__title--shown]="!isRoot() || collapsed()"
+          [class.font-mono]="mono()"
+        >
+          {{ title() }}
+        </h2>
+        <div class="mobile-header__end">
+          <button
+            type="button"
+            class="mobile-header__back"
+            aria-label="Search"
+            aria-haspopup="dialog"
+            (click)="ui.openModal('search')"
+          >
+            <svg [lucideIcon]="searchIcon" [size]="20" aria-hidden="true"></svg>
+          </button>
+          @if (pinTarget(); as t) {
+            <app-pin-button [type]="t.type" [subjectId]="t.id" />
+          }
+          @if (sync.live() === 'reconnecting' || sync.lastError()) {
+            <span
+              class="mobile-header__sync"
+              role="status"
+              [title]="sync.lastError() ?? sync.label()"
+            >
+              <span class="bg-status-needs-input size-2 rounded-full"></span>
+              <span class="sr-only">{{ sync.label() }}</span>
+            </span>
+          }
+          <div class="mobile-header__actions">
+            @if (chrome.actions(); as tpl) {
+              <ng-container *ngTemplateOutlet="tpl" />
+            }
+          </div>
+        </div>
       </div>
-    </div>
-    <!-- Labelled actions get a full-width row so they are real touch targets. -->
-    <div class="mobile-header__row" #row>
-      @if (chrome.actions(); as tpl) {
-        <ng-container *ngTemplateOutlet="tpl" />
+      <!-- Labelled actions get a full-width row so they are real touch targets. -->
+      <div class="mobile-header__row" #row>
+        @if (chrome.actions(); as tpl) {
+          <ng-container *ngTemplateOutlet="tpl" />
+        }
+      </div>
+      @if (isRoot()) {
+        <div class="mobile-header__large" aria-hidden="true">
+          <p class="mobile-header__large-title">{{ title() }}</p>
+        </div>
       }
-    </div>
-    @if (isRoot()) {
-      <div class="mobile-header__large" aria-hidden="true">
-        <p class="mobile-header__large-title">{{ title() }}</p>
-      </div>
     }
     @if (!viewport.online()) {
-      <div class="mobile-offline" role="status">You are offline. Showing the last data that synced.</div>
+      <div class="mobile-offline" role="status">
+        You are offline. Showing the last data that synced.
+      </div>
     }
     @if (fab(); as label) {
       <button type="button" class="mobile-fab" [attr.aria-label]="label" (click)="create()">
@@ -109,7 +166,9 @@ export class MobileHeader {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly backIcon = LucideChevronLeft;
+  protected readonly bellIcon = LucideBell;
   protected readonly plusIcon = LucidePlus;
+  protected readonly searchIcon = LucideSearch;
   protected readonly pinTarget = this.favorites.current;
   protected readonly collapsed = signal(false);
   /** Label of the create action the page offers ("New issue"), or null. Drives the floating button. */
@@ -126,18 +185,42 @@ export class MobileHeader {
   /** In-app navigations so far: with a previous one, "back" is real history; otherwise go to the parent. */
   private navigations = 0;
 
-  private readonly segments = computed(() => this.url().split(/[?#]/)[0].split('/').filter(Boolean));
+  private readonly segments = computed(() =>
+    this.url().split(/[?#]/)[0].split('/').filter(Boolean),
+  );
   private readonly section = computed(() => this.segments()[1] ?? '');
+  protected readonly isHome = computed(() => this.section() === 'overview');
+  protected readonly isTasks = computed(
+    () => this.section() === 'tasks' || this.section() === 'my-tasks',
+  );
+  protected readonly isInbox = computed(() => this.section() === 'inbox');
+  protected readonly isTimeRoot = computed(
+    () => this.section() === 'timer' && this.segments().length === 2,
+  );
+  protected readonly isProjectsRoot = computed(
+    () => this.section() === 'projects' && this.segments().length === 2,
+  );
+  protected readonly isViewsRoot = computed(
+    () => this.section() === 'views' && this.segments().length === 2,
+  );
+  protected readonly isAssistantRoot = computed(
+    () => this.section() === 'assistant' && this.segments().length === 2,
+  );
+  protected readonly workspaceName = computed(() => this.store.workspace()?.name ?? 'Workspace');
+  protected readonly slug = computed(() => this.store.workspace()?.slug ?? '');
   protected readonly isRoot = computed(() => {
     const segs = this.segments();
     return segs.length <= 2 || this.section() === 'settings';
   });
-  protected readonly workspaceInitial = computed(
-    () => (this.store.workspace()?.name ?? 'T').slice(0, 1).toUpperCase(),
+  protected readonly workspaceInitial = computed(() =>
+    (this.store.workspace()?.name ?? 'T').slice(0, 1).toUpperCase(),
   );
   private readonly sectionLabel = computed(() => {
     const s = this.section();
-    return SECTION_LABELS[s] ?? (s ? decodeURIComponent(s) : (this.store.workspace()?.name ?? 'Workspace'));
+    return (
+      SECTION_LABELS[s] ??
+      (s ? decodeURIComponent(s) : (this.store.workspace()?.name ?? 'Workspace'))
+    );
   });
 
   private readonly lastCrumb = computed(() => {
@@ -168,7 +251,9 @@ export class MobileHeader {
   });
 
   constructor() {
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.navigations++);
+    this.router.events
+      .pipe(filter((e) => e instanceof NavigationEnd))
+      .subscribe(() => this.navigations++);
     // Every route change opens with the large title expanded.
     this.router.events
       .pipe(filter((e) => e instanceof NavigationStart))
@@ -190,9 +275,10 @@ export class MobileHeader {
 
       // Tag each action as icon-only, labelled or the "New …" button (-> floating button): CSS places them.
       const actions = this.el.nativeElement.querySelector('.mobile-header__actions');
-      const containers = [actions, this.el.nativeElement.querySelector('.mobile-header__row')].filter(
-        (c): c is Element => !!c,
-      );
+      const containers = [
+        actions,
+        this.el.nativeElement.querySelector('.mobile-header__row'),
+      ].filter((c): c is Element => !!c);
       const classify = (): void => {
         for (const c of containers)
           for (const b of Array.from(c.querySelectorAll<HTMLElement>('[data-slot="button"]'))) {
@@ -200,10 +286,11 @@ export class MobileHeader {
             if (b.dataset['mh'] !== kind) b.dataset['mh'] = kind;
           }
         const fab = this.createButton();
-        this.fab.set(fab ? (fab.querySelector('span')?.textContent?.trim() || 'New') : null);
+        this.fab.set(fab ? fab.querySelector('span')?.textContent?.trim() || 'New' : null);
       };
       const mo = new MutationObserver(classify);
-      for (const c of containers) mo.observe(c, { childList: true, subtree: true, characterData: true });
+      for (const c of containers)
+        mo.observe(c, { childList: true, subtree: true, characterData: true });
       this.destroyRef.onDestroy(() => mo.disconnect());
       classify();
     });

@@ -11,17 +11,31 @@ import {
   effect,
   inject,
   input,
-  signal,
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { LucideCornerUpLeft, LucideDynamicIcon, LucidePanelRight } from '@lucide/angular';
+import {
+  LucideArrowLeft,
+  LucideCornerUpLeft,
+  LucideDynamicIcon,
+  LucideEllipsis,
+  LucideMessageCircle,
+  LucideMessageSquare,
+  LucidePin,
+  LucidePinOff,
+  LucidePlay,
+  LucideSquare,
+} from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import {
   Clipboard,
+  FavoritesStore,
+  TimeEntriesStore,
   TramaStore,
   Viewport,
   isTypingTarget,
+  shortDate,
   usePageShortcuts,
   type Issue,
 } from '../../core';
@@ -35,7 +49,7 @@ import { V3Source } from '../../shared/v3';
 import { IssueActions, type IssuePromptField } from './issue-actions';
 import { IssueDescription, IssueTitle } from './issue-detail-parts';
 import { IssueStream } from './issue-stream';
-import { IssueCommandDialog } from './issue-prop';
+import { IssueCommandDialog, IssueProp } from './issue-prop';
 import { TaskInspector } from './task-inspector';
 import { TaskTimerPill } from './task-timer-pill';
 
@@ -45,6 +59,7 @@ import { TaskTimerPill } from './task-timer-pill';
   imports: [
     RouterLink,
     HlmButtonImports,
+    HlmDropdownMenuImports,
     LucideDynamicIcon,
     TopBarActions,
     AgoPipe,
@@ -59,6 +74,7 @@ import { TaskTimerPill } from './task-timer-pill';
     TaskInspector,
     TaskTimerPill,
     PinButton,
+    IssueProp,
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
@@ -75,6 +91,52 @@ import { TaskTimerPill } from './task-timer-pill';
           </button>
         }
       </ng-template>
+
+      @if (viewport.isMobile()) {
+        <header class="border-primary/55 bg-background sticky top-0 z-20 flex min-h-14 items-center gap-3 border-b-2 px-4">
+          <a
+            [routerLink]="['/', slug(), 'tasks']"
+            class="text-foreground flex min-h-11 shrink-0 items-center gap-1.5"
+            aria-label="Back to tasks"
+          >
+            <svg [lucideIcon]="backIcon" [size]="20" aria-hidden="true"></svg>
+            <span class="text-[13px]">Tasks</span>
+          </a>
+          <div class="flex min-w-0 flex-1 flex-col gap-px">
+            <span class="text-faint truncate font-mono text-[10px] leading-[13px] uppercase">
+              {{ i.key }} · {{ project()?.name ?? store.workspace()?.name }}
+            </span>
+          </div>
+          <button
+            type="button"
+            class="grid size-11 shrink-0 place-items-center text-foreground"
+            aria-label="More task actions"
+            [hlmDropdownMenuTrigger]="taskMenu"
+          >
+            <svg [lucideIcon]="moreIcon" [size]="20" aria-hidden="true"></svg>
+          </button>
+          <ng-template #taskMenu>
+            <hlm-dropdown-menu class="w-56">
+              <button hlmDropdownMenuItem (triggered)="togglePin(i.id)">
+                <svg [lucideIcon]="isPinned(i.id) ? unpinIcon : pinIcon" [size]="14" aria-hidden="true"></svg>
+                {{ isPinned(i.id) ? 'Unpin from sidebar' : 'Pin to sidebar' }}
+              </button>
+              @if (i.threadUrl) {
+                <a hlmDropdownMenuItem [routerLink]="threadRoute(i.key)">
+                  <svg [lucideIcon]="threadIcon" [size]="14" aria-hidden="true"></svg>
+                  Open Delta Thread record
+                </a>
+              }
+              @if (i.externalUrl) {
+                <a hlmDropdownMenuItem [href]="i.externalUrl" target="_blank" rel="noopener noreferrer">
+                  Open linked issue ↗
+                </a>
+              }
+              <button hlmDropdownMenuItem (triggered)="share()">Copy task link</button>
+            </hlm-dropdown-menu>
+          </ng-template>
+        </header>
+      }
 
       <div class="flex min-h-0 flex-1 max-md:flex-col">
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -113,17 +175,6 @@ import { TaskTimerPill } from './task-timer-pill';
                 @if (i.externalRef?.syncedAt; as at) {
                   <span class="text-faint font-mono text-[10.5px] leading-[13px]">synced {{ at | ago }} ago</span>
                 }
-                <button
-                  hlmBtn
-                  variant="ghost"
-                  type="button"
-                  class="-my-1 ml-auto md:hidden"
-                  aria-controls="task-details"
-                  [attr.aria-expanded]="details()"
-                  (click)="details.set(!details())"
-                >
-                  <svg [lucideIcon]="panelIcon" [size]="14"></svg> All details
-                </button>
               </div>
               <app-issue-title
                 #title
@@ -131,6 +182,16 @@ import { TaskTimerPill } from './task-timer-pill';
                 [canEdit]="canEdit()"
                 (save)="store.updateIssue(i.id, { title: $event })"
               />
+              @if (viewport.isMobile()) {
+                <div class="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <app-issue-prop [issue]="i" field="status" [chip]="true" [caret]="false" />
+                  <app-issue-prop [issue]="i" field="priority" [chip]="true" [caret]="false" />
+                  <app-issue-prop [issue]="i" field="assignee" [avatarSize]="28" />
+                  @if (i.dueDate) {
+                    <span class="font-mono text-[11px] text-muted-foreground">{{ dateLabel(i.dueDate) }}</span>
+                  }
+                </div>
+              }
               <app-issue-description
                 #desc
                 [value]="i.body ?? ''"
@@ -153,16 +214,49 @@ import { TaskTimerPill } from './task-timer-pill';
             }
           </app-issue-stream>
         </div>
-        @if (!viewport.isMobile() || details()) {
-          <aside
-            id="task-details"
-            class="border-border bg-card shrink-0 overflow-y-auto max-md:border-t md:w-[300px] md:border-l"
-            aria-label="Task details"
-          >
-            <app-task-inspector [idOrKey]="i.id" />
-          </aside>
-        }
+        <aside
+          id="task-details"
+          class="border-border bg-card shrink-0 max-md:border-t md:w-[300px] md:overflow-y-auto md:border-l"
+          aria-label="Task details"
+        >
+          <h2 class="text-faint border-border px-[18px] pt-4 pb-2 font-mono text-[10px] tracking-wide uppercase md:hidden">
+            Details
+          </h2>
+          <app-task-inspector [idOrKey]="i.id" />
+        </aside>
       </div>
+
+      @if (viewport.isMobile()) {
+        <footer class="border-border bg-card sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-t px-3 py-2">
+          <button
+            type="button"
+            class="bg-primary text-primary-foreground min-h-11 min-w-0 flex-1 px-3 font-mono text-[12px]"
+            [disabled]="!canEdit()"
+            (click)="prompt('status')"
+          >
+            Set status
+          </button>
+          @if (canEdit()) {
+            <button
+              type="button"
+              class="border-border text-foreground grid size-11 shrink-0 place-items-center border"
+              aria-label="Add a comment"
+              (click)="focusComment()"
+            >
+              <svg [lucideIcon]="commentIcon" [size]="18" aria-hidden="true"></svg>
+            </button>
+            <button
+              type="button"
+              class="border-border text-foreground grid size-11 shrink-0 place-items-center border"
+              [attr.aria-label]="runningOn(i.id) ? 'Stop timer' : 'Start timer'"
+              [disabled]="time.busy()"
+              (click)="toggleTimer(i)"
+            >
+              <svg [lucideIcon]="runningOn(i.id) ? stopIcon : playIcon" [size]="16" aria-hidden="true"></svg>
+            </button>
+          }
+        </footer>
+      }
 
       <app-issue-command-dialog />
     } @else if (store.ready()) {
@@ -183,10 +277,10 @@ export class IssueDetailPage {
   private readonly chrome = inject(PageChrome);
   private readonly clipboard = inject(Clipboard);
   protected readonly viewport = inject(Viewport);
-  /** Phones: whether the property column is shown below the conversation. */
-  protected readonly details = signal(false);
   protected readonly store = inject(TramaStore);
   protected readonly actions = inject(IssueActions);
+  protected readonly pins = inject(FavoritesStore);
+  protected readonly time = inject(TimeEntriesStore);
 
   /** From the parent `:workspaceSlug` route segment. */
   readonly workspaceSlug = input<string>();
@@ -235,7 +329,14 @@ export class IssueDetailPage {
   });
 
   protected readonly parentIcon = LucideCornerUpLeft;
-  protected readonly panelIcon = LucidePanelRight;
+  protected readonly backIcon = LucideArrowLeft;
+  protected readonly moreIcon = LucideEllipsis;
+  protected readonly commentIcon = LucideMessageCircle;
+  protected readonly pinIcon = LucidePin;
+  protected readonly unpinIcon = LucidePinOff;
+  protected readonly threadIcon = LucideMessageSquare;
+  protected readonly playIcon = LucidePlay;
+  protected readonly stopIcon = LucideSquare;
 
   /** The key in the URL may be an old key (alias), an id or a different case: show the current key. */
   private readonly _canonicalUrl = effect(() => {
@@ -451,6 +552,32 @@ export class IssueDetailPage {
     this.actions.openPrompt(field, this.ids());
   }
 
+  protected isPinned(id: string): boolean {
+    return this.pins.has('issue', id);
+  }
+
+  protected togglePin(id: string): void {
+    void this.pins.toggle('issue', id);
+  }
+
+  protected threadRoute(key: string): readonly unknown[] {
+    return ['/', this.slug(), 'tasks', key, 'thread'];
+  }
+
+  protected runningOn(id: string): boolean {
+    return this.time.running()?.issueId === id;
+  }
+
+  protected toggleTimer(issue: Issue): void {
+    if (this.runningOn(issue.id)) void this.time.stop();
+    else void this.time.start({ issueId: issue.id, projectId: issue.projectId ?? null });
+  }
+
+  protected focusComment(): void {
+    this.stream()?.scrollToEnd();
+    this.composer()?.focus();
+  }
+
   /** "Share": the link to this task goes to the clipboard. */
   protected share(): void {
     this.actions.copyLinks(this.ids());
@@ -489,5 +616,9 @@ export class IssueDetailPage {
     const issue = this.issue();
     if (!issue) return;
     this.actions.remove([issue.id], () => void this.router.navigate(['/', this.slug(), 'tasks']));
+  }
+
+  protected dateLabel(iso: string): string {
+    return shortDate(iso);
   }
 }

@@ -15,6 +15,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { TramaStore } from '../../core';
 import type { Project } from '../../core/contracts/domain';
+import { RecentColors } from '../../shared/recent-colors';
 
 /**
  * The curated icon set (`project-icons.ts`) is loaded on first use through a dynamic import, so its
@@ -236,10 +237,38 @@ export class ProjectGlyph {
                 </button>
               }
             </div>
+            @if (recentColors.colors().length) {
+              <div class="mt-3 flex flex-col gap-1.5">
+                <span class="text-faint font-mono text-[10px] uppercase">Recent colors</span>
+                <div class="flex flex-wrap gap-2" role="group" aria-label="Recent project colors">
+                  @for (c of recentColors.colors(); track c) {
+                    <button
+                      type="button"
+                      class="flex size-9 items-center justify-center rounded-full border border-border focus-visible:ring-2 focus-visible:ring-ring"
+                      [style.background]="c"
+                      [attr.aria-label]="'Use recent color ' + c"
+                      [attr.aria-pressed]="sameColor(c)"
+                      (click)="pickColor(c)"
+                    >
+                      @if (sameColor(c)) {
+                        <svg [lucideIcon]="check" [size]="14" [strokeWidth]="3" class="text-background"></svg>
+                      }
+                    </button>
+                  }
+                </div>
+              </div>
+            }
             <form
               class="mt-3 flex items-center gap-1.5"
               (submit)="$event.preventDefault(); applyHex()"
             >
+              <input
+                type="color"
+                class="border-border size-11 shrink-0 cursor-pointer border bg-transparent p-1"
+                aria-label="Choose a custom project color"
+                [value]="hexValid() ? hexDraft() : project().color"
+                (input)="hexDraft.set($any($event.target).value)"
+              />
               <span
                 class="size-5 shrink-0 rounded-full border"
                 [style.background]="hexValid() ? hexDraft() : project().color"
@@ -277,6 +306,7 @@ export class ProjectGlyph {
 })
 export class ProjectGlyphPicker {
   private readonly store = inject(TramaStore);
+  protected readonly recentColors = inject(RecentColors);
 
   readonly project = input.required<Project>();
   readonly canEdit = input.required<boolean>();
@@ -337,7 +367,10 @@ export class ProjectGlyphPicker {
   }
 
   protected pickColor(value: string): void {
-    if (!this.sameColor(value)) void this.store.updateProject(this.project().id, { color: value });
+    if (!this.sameColor(value)) {
+      void this.store.updateProject(this.project().id, { color: value });
+      this.recentColors.remember(value);
+    }
     this.state.set('closed');
   }
 

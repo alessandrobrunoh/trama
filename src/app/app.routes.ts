@@ -140,6 +140,12 @@ export const routes: Routes = [
           import('./features/home/home-page').then((m) => m.HomePage),
       },
       {
+        path: 'all-workspaces',
+        title: 'All workspaces · Trama',
+        loadComponent: () =>
+          import('./features/all-workspaces/all-workspaces-page').then((m) => m.AllWorkspacesPage),
+      },
+      {
         path: 'assistant',
         title: 'Assistant · Trama',
         loadComponent: () => import('./features/ai/assistant-page').then((m) => m.AssistantPage),
@@ -182,6 +188,12 @@ export const routes: Routes = [
         path: 'tasks',
         title: 'Tasks · Trama',
         loadComponent: () => import('./features/issues/issue-page').then((m) => m.IssuePage),
+      },
+      {
+        path: 'tasks/:key/thread',
+        title: 'Thread record · Trama',
+        loadComponent: () =>
+          import('./features/issues/thread-record-page').then((m) => m.ThreadRecordPage),
       },
       // Board and Timeline are layouts of Tasks (its Display menu); old links open Tasks in that layout.
       { path: 'board', pathMatch: 'full', redirectTo: 'tasks?layout=board' },

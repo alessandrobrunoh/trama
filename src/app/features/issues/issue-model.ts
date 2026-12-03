@@ -98,7 +98,7 @@ export function subtaskStatus(
  * Tasks that moving to `status` would start (an in-progress status, from one that is not) while no Delta
  * thread is linked. Setting the status asks for confirmation first when this is not empty.
  */
-export function threadlessStarts<T extends Pick<Issue, 'status' | 'threadUrl'>>(
+export function threadlessStarts<T extends { status: string; threadUrl?: string }>(
   issues: readonly T[],
   status: string,
   entries?: readonly StatusEntry<IssueStatus>[] | null,

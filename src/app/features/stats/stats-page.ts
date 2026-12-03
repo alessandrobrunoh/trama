@@ -52,21 +52,33 @@ import { WorkTab } from './tabs/work-tab';
         />
       } @else {
         <header class="mb-5 flex flex-col gap-1.5">
-          <p class="text-faint font-mono text-[10.5px] leading-[14px]">WORKSPACE · {{ s.range().label.toUpperCase() }}</p>
-          <h1 class="font-title text-foreground text-[34px] leading-[38px] tracking-[-0.5px]">Statistics</h1>
+          <p class="text-faint font-mono text-[10.5px] leading-[14px]">
+            WORKSPACE · {{ s.range().label.toUpperCase() }}
+          </p>
+          <h1 class="font-title text-foreground text-[34px] leading-[38px] tracking-[-0.5px]">
+            Statistics
+          </h1>
           <p class="text-muted-foreground max-w-[720px] text-[13.5px] leading-[21px]">
             What gets finished, what is open, where your time goes and how projects are doing.
           </p>
         </header>
 
         <div class="bg-background sticky top-0 z-10 -mx-4 mb-6 px-4 sm:-mx-10 sm:px-10">
-          <div class="border-border scrollbar-none -mb-px flex gap-[22px] overflow-x-auto border-b" role="tablist" aria-label="Statistics sections">
+          <div
+            class="border-border scrollbar-none -mb-px flex gap-[22px] overflow-x-auto border-b"
+            role="tablist"
+            aria-label="Statistics sections"
+          >
             @for (t of tabs; track t; let i = $index) {
               <button
                 type="button"
                 role="tab"
                 class="-mb-px flex flex-none items-start gap-1.5 border-b-2 pt-3 pb-2.5 text-[13px] leading-4 whitespace-nowrap outline-none focus-visible:underline"
-                [class]="s.tab() === t ? 'border-primary text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent'"
+                [class]="
+                  s.tab() === t
+                    ? 'border-primary text-foreground'
+                    : 'text-muted-foreground hover:text-foreground border-transparent'
+                "
                 [attr.aria-selected]="s.tab() === t"
                 [title]="hint[t] + ' (' + (i + 1) + ')'"
                 (click)="s.setTab(t)"
@@ -75,22 +87,56 @@ import { WorkTab } from './tabs/work-tab';
               </button>
             }
           </div>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <v3-segmented aria-label="Period" [options]="periodOptions" [value]="s.periodId()" (valueChange)="s.setPeriod($event)" />
+          <div class="flex flex-wrap items-end gap-x-4 gap-y-3 py-3">
+            <v3-segmented
+              aria-label="Period"
+              [options]="periodOptions"
+              [value]="s.periodId()"
+              (valueChange)="s.setPeriod($event)"
+            />
             @if (s.range().custom) {
-              <div class="flex items-center gap-2 font-mono text-[11px]">
-                <app-stats-date-field label="From" [value]="s.fromKey()" [max]="today()" (valueChange)="s.setRange($event, s.toKey())" />
+              <div class="flex min-w-0 flex-wrap items-center gap-2 font-mono text-[11px]">
+                <app-stats-date-field
+                  label="From"
+                  [value]="s.fromKey()"
+                  [max]="today()"
+                  (valueChange)="s.setRange($event, s.toKey())"
+                />
                 <span class="text-faint" aria-hidden="true">to</span>
-                <app-stats-date-field label="To" [value]="s.toKey()" [max]="today()" (valueChange)="s.setRange(s.fromKey(), $event)" />
+                <app-stats-date-field
+                  label="To"
+                  [value]="s.toKey()"
+                  [max]="today()"
+                  (valueChange)="s.setRange(s.fromKey(), $event)"
+                />
               </div>
             }
-            <label class="text-faint flex items-center gap-2 font-mono text-[10.5px]">
+            <label
+              class="text-faint flex min-w-0 flex-wrap items-center gap-2 font-mono text-[10.5px]"
+            >
               PROJECT
-              <app-select size="sm" class="w-44" label="Project" [options]="s.projectOptions()" [value]="s.projectId() ?? 'all'" (valueChange)="s.setProject($event)" />
+              <app-select
+                size="sm"
+                class="w-full min-w-[9rem] sm:w-44"
+                label="Project"
+                [options]="s.projectOptions()"
+                [value]="s.projectId() ?? 'all'"
+                (valueChange)="s.setProject($event)"
+              />
             </label>
-            <label class="text-faint flex items-center gap-2 font-mono text-[10.5px]" hlmTooltip="A task in progress with no activity for this long is stale and is left out of every average">
+            <label
+              class="text-faint flex min-w-0 flex-wrap items-center gap-2 font-mono text-[10.5px]"
+              hlmTooltip="A task in progress with no activity for this long is stale and is left out of every average"
+            >
               STALE AFTER
-              <app-select size="sm" class="w-28" label="Stale after" [options]="s.idleOptions" [value]="'' + s.idleDays()" (valueChange)="s.setIdle($event)" />
+              <app-select
+                size="sm"
+                class="w-full min-w-[7rem] sm:w-28"
+                label="Stale after"
+                [options]="s.idleOptions"
+                [value]="'' + s.idleDays()"
+                (valueChange)="s.setIdle($event)"
+              />
             </label>
           </div>
         </div>
@@ -128,11 +174,18 @@ export class StatsPage {
   protected readonly tabs = TABS;
   protected readonly label = TAB_LABEL;
   protected readonly hint = TAB_HINT;
-  protected readonly periodOptions: V3SegmentOption[] = PERIOD_CHOICES.map((p) => ({ value: p.id, label: p.label }));
+  protected readonly periodOptions: V3SegmentOption[] = PERIOD_CHOICES.map((p) => ({
+    value: p.id,
+    label: p.label,
+  }));
   protected readonly hasTasks = computed(() => this.s.allIssues().length > 0);
   protected readonly today = computed(() => new Date(this.s.now()));
 
   private readonly _keys = usePageShortcuts(
-    TABS.map((t, i) => ({ keys: String(i + 1), label: `${TAB_LABEL[t]} statistics`, run: () => this.s.setTab(t) })),
+    TABS.map((t, i) => ({
+      keys: String(i + 1),
+      label: `${TAB_LABEL[t]} statistics`,
+      run: () => this.s.setTab(t),
+    })),
   );
 }

@@ -11,6 +11,7 @@ import {
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
+  LucideArrowLeft,
   LucideChevronLeft,
   LucideChevronRight,
   LucideCornerDownRight,
@@ -19,7 +20,7 @@ import {
 } from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmInputImports } from '@spartan-ng/helm/input';
-import { addDays, format } from 'date-fns';
+import { addDays, format, getISOWeek } from 'date-fns';
 import { usePageShortcuts } from '../../core/keyboard';
 import { TimeEntriesStore } from '../../core/stores/time-entries.store';
 import { TramaStore } from '../../core/stores/trama.store';
@@ -27,7 +28,8 @@ import { TopBarActions } from '../../layout/page-chrome';
 import { AppSelect, type Option } from '../../shared/app-select';
 import { Kbd } from '../../shared/kbd';
 import { PageHeader } from '../../shared/page-header';
-import { LogTimeDialog, LogTimeDialogService } from './log-time-dialog';
+import { Estimate } from '../../shared/estimate';
+import { LogTimeDialogService } from './log-time-dialog';
 import {
   HOUR,
   WEEK_START_DAY,
@@ -71,23 +73,133 @@ type Composer = 'closed' | 'start';
     HlmButtonImports,
     HlmInputImports,
     PageHeader,
+    Estimate,
     TopBarActions,
     Kbd,
     AppSelect,
-    LogTimeDialog,
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
-    <app-page-header title="Time" />
+    <app-page-header class="hidden md:block" title="Time" />
 
     <ng-template appTopBarActions>
       <button hlmBtn variant="outline" type="button" (click)="exportWeek()">Export <app-kbd keys="e" /></button>
       <button hlmBtn type="button" (click)="logTime()">Log time <app-kbd keys="l" /></button>
     </ng-template>
 
-    <app-log-time-dialog />
+    <main class="flex flex-col gap-5 px-4 pt-3 pb-8 md:hidden">
+      @if (running(); as run) {
+        <div class="flex items-center gap-2.5 border border-red/40 bg-red/10 px-3 py-2.5">
+          <span class="size-2 shrink-0 bg-red" aria-hidden="true"></span>
+          <button type="button" class="flex min-w-0 flex-1 flex-col text-left" (click)="timerDetail.set(true)">
+            <span class="truncate text-[13px] leading-[17px] text-foreground">{{ runningTitle() }}</span>
+            <span class="font-mono text-[10px] leading-[14px] text-faint">{{ runningMeta() }}</span>
+          </button>
+          <span class="shrink-0 font-mono text-[12px] tabular-nums text-foreground" role="timer">{{ elapsed() }}</span>
+          <button
+            type="button"
+            class="grid size-9 shrink-0 place-items-center border border-red/50 text-red"
+            aria-label="Stop timer"
+            [disabled]="timers.busy()"
+            (click)="timers.stop()"
+          >
+            <span class="size-2.5 bg-current" aria-hidden="true"></span>
+          </button>
+        </div>
+      }
 
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <header class="flex items-end gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="font-mono text-[10px] leading-4 text-faint uppercase">Me · Week {{ weekNumber() }}</p>
+          <h1 class="font-title text-[24px] leading-7 text-foreground">My time</h1>
+        </div>
+        <button
+          type="button"
+          class="grid size-11 shrink-0 place-items-center border border-border text-foreground"
+          aria-label="Log time"
+          (click)="logTime()"
+        >
+          <svg [lucideIcon]="plusIcon" [size]="20" aria-hidden="true"></svg>
+        </button>
+      </header>
+
+      @if (failure(); as message) {
+        <p class="border border-red/40 bg-red/10 px-3 py-2 text-[13px] text-red" role="alert">{{ message }}</p>
+      }
+
+      <section class="flex flex-col gap-3" aria-label="This week">
+        <div class="flex items-end gap-2">
+          <span class="font-title text-[30px] leading-8 text-foreground">{{ totalText() }}</span>
+          <span class="pb-0.5 font-mono text-[10px] text-faint uppercase">this week</span>
+          <span class="flex-1"></span>
+          <span class="font-mono text-[10px] text-faint">{{ lastWeekText() }} last week</span>
+        </div>
+        <div class="flex h-1 w-full bg-secondary" aria-hidden="true">
+          <span class="block h-full bg-foreground" [style.width.%]="weekShare()"></span>
+        </div>
+        <div class="grid grid-cols-7 gap-1" role="group" aria-label="Choose a day">
+          @for (d of days(); track d.from; let i = $index) {
+            <button
+              type="button"
+              class="flex min-h-[50px] min-w-0 flex-col items-center justify-center gap-1 border px-0.5"
+              [class]="railDay().from === d.from ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-muted-foreground'"
+              [attr.aria-pressed]="railDay().from === d.from"
+              [attr.aria-label]="d.title"
+              (click)="selected.set(d.from)"
+            >
+              <span class="font-mono text-[9px]">{{ d.label }}</span>
+              <span class="font-mono text-[9px] tabular-nums">{{ hm(grid().dayTotals[i]) }}</span>
+            </button>
+          }
+        </div>
+      </section>
+
+      @if (suggestions().length) {
+        <section class="flex flex-col gap-2" aria-label="Suggested time">
+          @for (s of suggestions(); track s.id) {
+            <div class="bg-card flex flex-col gap-2 border border-l-2 border-delta-line px-3 py-3">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[10px] text-delta">SUGGESTED{{ issueKey(s.issueId) ? ' · ' + issueKey(s.issueId) : '' }}</span>
+                <span class="flex-1"></span>
+                <span class="text-sm font-semibold text-foreground">{{ s.amount }}</span>
+              </div>
+              <p class="text-[13px] text-muted-foreground">{{ s.when }}</p>
+              <div class="flex gap-2">
+                <button hlmBtn type="button" class="h-9 flex-1" [disabled]="timers.busy()" (click)="timers.accept(s.id)">Add</button>
+                <button hlmBtn variant="outline" type="button" class="h-9 flex-1" [disabled]="timers.busy()" (click)="timers.dismiss(s.id)">Dismiss</button>
+              </div>
+            </div>
+          }
+        </section>
+      }
+
+      <section class="flex flex-col" aria-label="Time tracked today">
+        <div class="flex items-center gap-3 border-b border-border py-2">
+          <h2 class="font-mono text-[10px] text-foreground uppercase">{{ railTitle() }}</h2>
+          <span class="flex-1"></span>
+          <span class="font-mono text-[11px] text-foreground">{{ railTotal() }}</span>
+        </div>
+        @for (e of railEntries(); track e.seg.id) {
+          <div class="flex min-h-[52px] items-center gap-2.5 border-b border-border py-2">
+            <span class="w-[82px] shrink-0 font-mono text-[10px] text-faint">{{ range(e) }}</span>
+            <span class="h-7 w-[3px] shrink-0" [class]="e.seg.running ? 'bg-red' : 'bg-faint'" aria-hidden="true"></span>
+            <span class="flex min-w-0 flex-1 flex-col">
+              @if (issueKey(e.seg.issueId); as key) {
+                <a class="truncate text-[13px] text-foreground" [routerLink]="['/', slug(), 'tasks', key]">{{ e.seg.description || key }}</a>
+                <span class="font-mono text-[10px] text-faint">{{ key }}</span>
+              } @else {
+                <span class="truncate text-[13px] text-foreground">{{ e.seg.description || 'No task' }}</span>
+              }
+            </span>
+            <span class="shrink-0 font-mono text-[11px] text-foreground">{{ hm(e.ms) }}</span>
+          </div>
+        } @empty {
+          <p class="py-4 text-[13px] text-muted-foreground">No time on this day.</p>
+        }
+      </section>
+    </main>
+
+    <div class="hidden min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden md:flex">
       <div class="flex min-w-0 flex-1 flex-col gap-5 px-4 py-6 sm:px-8 lg:overflow-y-auto">
         @if (failure(); as message) {
           <p class="border-red/40 bg-red/10 text-red border px-4 py-2.5 text-[13px]" role="alert">{{ message }}</p>
@@ -218,7 +330,7 @@ type Composer = 'closed' | 'start';
         </div>
 
         <!-- grid -->
-        <div class="border-border overflow-x-auto border">
+        <div class="border-border hidden overflow-x-auto border md:block">
           <div class="min-w-[640px]" role="table" aria-label="Time tracked this week, by task and day">
             <div class="bg-card border-border grid h-[34px] border-b" [class]="cols" role="row">
               <span class="text-faint flex items-center px-3.5 font-mono text-[10px]" role="columnheader">TASK</span>
@@ -314,9 +426,37 @@ type Composer = 'closed' | 'start';
         </div>
       </div>
 
+      <!-- Compact day-based view for phones; the task-by-day matrix remains on larger screens. -->
+      <section class="bg-card border-border mx-4 mb-4 border md:hidden" aria-label="Time tracked by day">
+        <div class="border-border flex items-center justify-between border-b px-3 py-2">
+          <h2 class="text-foreground text-[13px]">{{ railTitle() }}</h2>
+          <span class="text-muted-foreground font-mono text-[11px]">{{ railTotal() }}</span>
+        </div>
+        @for (e of railEntries(); track e.seg.id) {
+          <div class="border-border flex min-h-11 items-center gap-2 border-b px-3 py-2">
+            <span class="text-faint w-[92px] shrink-0 font-mono text-[10px]">{{ range(e) }}</span>
+            <span class="min-w-0 flex-1 truncate text-[12px]">{{ e.seg.description || 'No task' }}</span>
+            <span class="text-foreground shrink-0 font-mono text-[11px]">{{ hm(e.ms) }}</span>
+          </div>
+        } @empty {
+          <p class="text-muted-foreground px-3 py-4 text-[13px]">No time on this day.</p>
+        }
+        <div class="grid grid-cols-7 gap-1 p-2" aria-label="Choose a day">
+          @for (d of days(); track d.from; let i = $index) {
+            <button type="button" class="border-border flex min-h-11 min-w-0 flex-col items-center justify-center border px-0.5"
+              [class]="railDay().from === d.from ? 'border-primary bg-primary/10 text-foreground' : 'text-muted-foreground'"
+              [attr.aria-pressed]="railDay().from === d.from" [attr.aria-label]="d.title"
+              (click)="selected.set(d.from)">
+              <span class="font-mono text-[9px]">{{ d.label }}</span>
+              <span class="font-mono text-[9px]">{{ hm(grid().dayTotals[i]) }}</span>
+            </button>
+          }
+        </div>
+      </section>
+
       <!-- the entries of one day -->
       <aside
-        class="bg-card border-border w-full shrink-0 border-t px-5 py-[18px] lg:w-[340px] lg:overflow-y-auto lg:border-t-0 lg:border-l"
+        class="bg-card border-border hidden w-full shrink-0 border-t px-5 py-[18px] lg:block lg:w-[340px] lg:overflow-y-auto lg:border-t-0 lg:border-l"
         aria-label="Entries of the day"
       >
         <div class="flex items-center pb-2.5 font-mono">
@@ -355,6 +495,113 @@ type Composer = 'closed' | 'start';
         }
       </aside>
     </div>
+    @if (timerDetail() && running(); as run) {
+      <section
+        class="bg-background fixed inset-0 z-[70] flex flex-col md:hidden"
+        aria-label="Running timer details"
+      >
+        <header class="border-border flex min-h-14 shrink-0 items-center gap-3 border-b px-[18px] pt-[env(safe-area-inset-top)]">
+          <button
+            type="button"
+            class="grid size-11 shrink-0 place-items-center text-foreground"
+            aria-label="Back to My time"
+            (click)="timerDetail.set(false)"
+          >
+            <svg [lucideIcon]="backIcon" [size]="20" aria-hidden="true"></svg>
+          </button>
+          <div class="flex min-w-0 flex-1 flex-col gap-px">
+            <span class="text-faint truncate font-mono text-[10px] leading-[13px] uppercase">
+              {{ issueKey(run.entry.issueId) || 'NO TASK' }} · TIMER
+            </span>
+          </div>
+          <button
+            type="button"
+            class="grid size-11 shrink-0 place-items-center text-foreground"
+            aria-label="Close timer details"
+            (click)="timerDetail.set(false)"
+          >
+            <span class="size-2 bg-current" aria-hidden="true"></span>
+          </button>
+        </header>
+
+        <main class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <section class="flex flex-col items-center gap-2.5 px-6 pt-8 pb-6 text-center">
+            <span class="flex items-center gap-2 font-mono text-[10px] text-red uppercase">
+              <span class="size-2 bg-red" aria-hidden="true"></span>
+              Running · since {{ run.start | date: 'HH:mm' }}
+            </span>
+            <span class="font-mono text-[56px] leading-none tabular-nums text-foreground" role="timer">{{ elapsed() }}</span>
+            @if (run.entry.issueId; as id) {
+              <a
+                class="font-title text-foreground text-[21px] leading-[26px]"
+                [routerLink]="['/', slug(), 'tasks', issueKey(id)]"
+                (click)="timerDetail.set(false)"
+              >
+                {{ runningTitle() }}
+              </a>
+            } @else {
+              <span class="font-title text-foreground text-[21px] leading-[26px]">{{ runningTitle() }}</span>
+            }
+            <span class="font-mono text-[10px] text-faint">{{ runningMeta() }}</span>
+            <span class="font-mono text-[10px] text-faint">{{ todayTaskTotal() }} today on this task</span>
+          </section>
+
+          @if (runningIssue(); as issue) {
+            <section class="flex flex-col gap-2.5 border-y border-border px-6 py-4" aria-label="Task total">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[10px] text-foreground uppercase">Task total</span>
+                <span class="flex-1"></span>
+                <span class="font-mono text-[10px] text-faint">{{ todayTaskTotal() }} today ·</span>
+                @if (issue.estimate !== undefined && issue.estimate !== null) {
+                  <app-estimate [value]="issue.estimate" [size]="11" />
+                }
+              </div>
+            </section>
+          }
+
+          <section class="flex flex-col px-6 py-4" aria-label="Today's timer entries">
+            <h2 class="font-mono text-[10px] text-foreground uppercase">Today</h2>
+            @for (entry of currentTaskEntries(); track entry.seg.id) {
+              <div class="flex min-h-10 items-center gap-2.5 border-b border-border">
+                <span class="font-mono text-[10px] text-muted-foreground">
+                  {{ range(entry) }}
+                </span>
+                <span class="flex-1"></span>
+                @if (entry.seg.running) {
+                  <span class="font-mono text-[9px] text-red uppercase">running</span>
+                }
+                <span class="font-mono text-[11px] text-foreground">{{ hm(entry.ms) }}</span>
+              </div>
+            } @empty {
+              <p class="py-3 text-[12px] text-muted-foreground">No time logged for this task today yet.</p>
+            }
+          </section>
+        </main>
+
+        <footer class="border-border bg-card flex shrink-0 gap-2 border-t px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+          <button
+            hlmBtn
+            variant="outline"
+            type="button"
+            class="min-h-11 flex-1"
+            [disabled]="timers.busy()"
+            (click)="timerDetail.set(false); open('start')"
+          >
+            Switch task
+          </button>
+          <button
+            hlmBtn
+            variant="destructive"
+            type="button"
+            class="min-h-11 flex-1"
+            [disabled]="timers.busy()"
+            (click)="timerDetail.set(false); timers.stop()"
+          >
+            Stop
+          </button>
+        </footer>
+      </section>
+    }
   `,
 })
 export class TimerPage {
@@ -363,6 +610,7 @@ export class TimerPage {
   private readonly logDialog = inject(LogTimeDialogService);
 
   protected readonly cols = 'grid-cols-[minmax(240px,1fr)_repeat(7,54px)_76px]';
+  protected readonly backIcon = LucideArrowLeft;
   protected readonly prevIcon = LucideChevronLeft;
   protected readonly nextIcon = LucideChevronRight;
   protected readonly subIcon = LucideCornerDownRight;
@@ -375,6 +623,7 @@ export class TimerPage {
   protected readonly description = signal('');
   protected readonly projectId = signal('');
   protected readonly issueId = signal('');
+  protected readonly timerDetail = signal(false);
   /** Weeks away from the current one (0 = this week, -1 = last week). */
   protected readonly offset = signal(0);
   /** Start of the day whose entries the rail lists; null follows today (or the week's first day). */
@@ -409,6 +658,7 @@ export class TimerPage {
     return buildGrid(this.segs(), prev, this.issuesById()).total;
   });
   protected readonly title = computed(() => weekTitle(this.monday()));
+  protected readonly weekNumber = computed(() => getISOWeek(new Date(this.monday())));
   protected readonly totalText = computed(() => hoursMinutes(this.grid().total));
   protected readonly lastWeekText = computed(() => hoursMinutes(this.lastWeekTotal()));
   protected readonly weekShare = computed(() => {
@@ -422,6 +672,23 @@ export class TimerPage {
     return days.find((d) => d.from === picked) ?? days.find((d) => d.today) ?? days[0];
   });
   protected readonly railEntries = computed(() => entriesOnDay(this.segs(), this.railDay()));
+  private readonly currentDay = computed(() =>
+    weekDays(mondayOf(this.dayStamp(), this.startsOn()), this.dayStamp()).find((day) => day.today),
+  );
+  protected readonly currentTaskEntries = computed(() => {
+    const issueId = this.running()?.entry.issueId;
+    const day = this.currentDay();
+    return issueId && day
+      ? entriesOnDay(this.segs(), day).filter((entry) => entry.seg.issueId === issueId)
+      : [];
+  });
+  protected readonly todayTaskTotal = computed(() =>
+    hoursMinutes(this.currentTaskEntries().reduce((total, entry) => total + entry.ms, 0)),
+  );
+  protected readonly runningIssue = computed(() => {
+    const id = this.running()?.entry.issueId;
+    return id ? this.store.getIssue(id) : undefined;
+  });
   protected readonly railTitle = computed(() => {
     const d = this.railDay();
     return `${d.today ? 'TODAY · ' : ''}${d.label}`;

@@ -51,7 +51,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
     <hlm-dialog [state]="open() ? 'open' : 'closed'" (closed)="open.set(false)">
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="max-h-[92svh] gap-0 overflow-y-auto p-0 sm:w-[500px] sm:max-w-[500px]"
+        class="max-h-[92svh] w-[calc(100vw-1rem)] gap-0 overflow-y-auto p-0 sm:w-[500px] sm:max-w-[500px]"
         [showCloseButton]="false"
         (keydown.meta.enter)="invite($event)"
         (keydown.control.enter)="invite($event)"
@@ -78,7 +78,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
         </div>
 
         <div class="flex flex-col gap-2 px-5 pb-4">
-          <div class="flex items-start gap-2">
+          <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
             <app-email-chips
               class="min-w-0 flex-1"
               placeholder="Add email…"
@@ -86,7 +86,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
               (emailsChange)="emails.set($event)"
               [disabled]="busy()"
             />
-            <span class="text-muted-foreground border-border inline-flex h-[34px] shrink-0 items-center border px-2.5 font-mono text-[11px]">
+            <span class="text-muted-foreground border-border inline-flex min-h-[34px] shrink-0 items-center border px-2.5 font-mono text-[11px]">
               Guest · can edit
             </span>
             <button hlmBtn size="sm" type="button" class="h-[34px]" [disabled]="!canInvite()" (click)="invite($event)">

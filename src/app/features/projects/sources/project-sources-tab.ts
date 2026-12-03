@@ -49,7 +49,7 @@ import {
   host: { class: 'flex min-w-0 flex-1 max-lg:flex-col' },
   template: `
     <div class="flex min-w-0 flex-1 flex-col gap-4 px-4 py-[22px] sm:px-10">
-      <div class="flex items-end gap-2.5">
+      <div class="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-end">
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <h2 class="font-title text-foreground m-0 text-[20px] leading-normal font-normal">Sources</h2>
           <p class="text-muted-foreground m-0 text-[12.5px]">
@@ -57,7 +57,7 @@ import {
           </p>
         </div>
         @if (canManage() && !panel()) {
-          <button hlmBtn type="button" (click)="panel.set('add')">
+          <button hlmBtn type="button" class="self-start sm:self-auto" (click)="panel.set('add')">
             <svg [lucideIcon]="plus" [size]="13"></svg>
             Add source
           </button>

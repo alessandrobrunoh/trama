@@ -135,9 +135,9 @@ const DONE_LIMIT = 5;
             >
           </div>
 
-          <div class="flex items-end justify-between gap-8">
+          <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end sm:gap-8">
             <div class="flex min-w-0 flex-col gap-2.5">
-              <div class="flex items-center gap-3.5">
+              <div class="flex min-w-0 items-center gap-3.5">
                 <span
                   class="border-border text-primary flex size-9 shrink-0 items-center justify-center border"
                   aria-hidden="true"
@@ -145,7 +145,7 @@ const DONE_LIMIT = 5;
                   <svg [lucideIcon]="isBoard() ? boardIcon : listIcon" [size]="16"></svg>
                 </span>
                 <h1
-                  class="font-title text-foreground min-w-0 text-[30px] leading-[normal] tracking-[-0.5px] md:text-[44px] md:tracking-[-0.8px]"
+                  class="font-title text-foreground min-w-0 break-words text-[clamp(26px,7vw,44px)] leading-[normal] tracking-[-0.5px] md:tracking-[-0.8px]"
                 >
                   {{ v.name }}
                 </h1>

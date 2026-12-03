@@ -52,7 +52,10 @@ const SECTIONS: Readonly<Record<ViewEntity, readonly (readonly string[])[]>> = {
     ['thread', 'subtasks'],
     ['dueDate', 'createdAt', 'updatedAt', 'completedAt'],
   ],
-  project: [['status', 'leadId', 'priority', 'labels'], ['targetDate', 'startDate', 'createdAt', 'updatedAt']],
+  project: [
+    ['status', 'leadId', 'priority', 'labels'],
+    ['targetDate', 'startDate', 'createdAt', 'updatedAt'],
+  ],
 };
 
 /** Value kinds the search lists directly (one row per value). */
@@ -62,7 +65,14 @@ const HOVER_SWAP_MS = 140;
 
 type Row =
   | { kind: 'field'; key: string; def: FieldDef; used: boolean; first: boolean }
-  | { kind: 'value'; key: string; def: FieldDef; option: PickOption; checked: boolean; first: boolean };
+  | {
+      kind: 'value';
+      key: string;
+      def: FieldDef;
+      option: PickOption;
+      checked: boolean;
+      first: boolean;
+    };
 
 let nextId = 0;
 
@@ -70,7 +80,12 @@ let nextId = 0;
   selector: 'app-filter-add-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LucideDynamicIcon, FilterMenu, OptionLeading],
-  host: { class: 'relative block w-60 text-[13px]', '(keydown)': 'onKey($event)' },
+  host: {
+    class: 'relative block text-[13px]',
+    '[class.w-60]': '!wide()',
+    '[class.w-full]': 'wide()',
+    '(keydown)': 'onKey($event)',
+  },
   template: `
     <div class="border-border flex h-10 items-center gap-2 border-b px-3">
       <input
@@ -87,7 +102,10 @@ let nextId = 0;
         [value]="query()"
         (input)="setQuery($any($event.target).value)"
       />
-      <kbd class="border-border text-faint inline-flex h-[18px] min-w-[18px] items-center justify-center border px-1 font-mono text-[10px]">F</kbd>
+      <kbd
+        class="border-border text-faint inline-flex h-[18px] min-w-[18px] items-center justify-center border px-1 font-mono text-[10px]"
+        >F</kbd
+      >
     </div>
     <div
       #list
@@ -114,7 +132,11 @@ let nextId = 0;
           (click)="activate(i, true)"
         >
           @if (r.kind === 'field') {
-            <svg [lucideIcon]="iconOf(r.def.field)" [size]="15" class="text-muted-foreground shrink-0"></svg>
+            <svg
+              [lucideIcon]="iconOf(r.def.field)"
+              [size]="15"
+              class="text-muted-foreground shrink-0"
+            ></svg>
             <span class="min-w-0 flex-1 truncate">{{ r.def.label }}</span>
             @if (r.used) {
               <span class="bg-delta-line size-1.5 shrink-0 rounded-full" aria-label="In use"></span>
@@ -174,6 +196,7 @@ export class FilterAddMenu {
   readonly extended = input(false);
   readonly items = input<readonly Queryable[]>([]);
   readonly ctx = input<QueryContext>({});
+  readonly wide = input(false);
 
   readonly filtersChange = output<ViewFilter[]>();
   readonly done = output<void>();
@@ -182,7 +205,12 @@ export class FilterAddMenu {
   protected readonly query = signal('');
   protected readonly active = signal(0);
   /** The open submenu: its property, where it sits, and whether it took the keyboard. */
-  protected readonly fly = signal<{ field: string; top: number; focus: boolean; left: boolean } | null>(null);
+  protected readonly fly = signal<{
+    field: string;
+    top: number;
+    focus: boolean;
+    left: boolean;
+  } | null>(null);
   private swapTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly iconOf = iconOfField;
@@ -215,12 +243,24 @@ export class FilterAddMenu {
     const used = new Set(this.filters().map((f) => f.field));
     if (!q) {
       return this.sections().flatMap((section) =>
-        section.map((def, i) => ({ kind: 'field' as const, key: def.field, def, used: used.has(def.field), first: i === 0 })),
+        section.map((def, i) => ({
+          kind: 'field' as const,
+          key: def.field,
+          def,
+          used: used.has(def.field),
+          first: i === 0,
+        })),
       );
     }
     const fieldRows: Row[] = this.fields()
       .filter((d) => d.label.toLowerCase().includes(q))
-      .map((def, i) => ({ kind: 'field', key: def.field, def, used: used.has(def.field), first: i === 0 }));
+      .map((def, i) => ({
+        kind: 'field',
+        key: def.field,
+        def,
+        used: used.has(def.field),
+        first: i === 0,
+      }));
     const valueRows: Row[] = [];
     for (const def of this.fields()) {
       if (!LISTED.has(def.kind)) continue;
@@ -300,7 +340,12 @@ export class FilterAddMenu {
     const shift = Math.max(0, 380 - room);
     // Beside the menu on the right, or on the left when the menu sits near the right edge.
     const left = box.right + 300 > window.innerWidth && box.left > 300;
-    this.fly.set({ field: r.def.field, top: Math.round(rowTop - box.top - 5 - shift), focus, left });
+    this.fly.set({
+      field: r.def.field,
+      top: Math.round(rowTop - box.top - 5 - shift),
+      focus,
+      left,
+    });
   }
 
   protected closeFly(): void {
@@ -328,7 +373,11 @@ export class FilterAddMenu {
     const have = f && (op === 'in' || op === 'not_in' || op === 'all') ? valuesOf(f) : [];
     const values = have.includes(value) ? have.filter((v) => v !== value) : [...have, value];
     this.filtersChange.emit(
-      replaceFilter(this.filters(), def.field, values.length ? buildFilter(def.field, keep, values) : null),
+      replaceFilter(
+        this.filters(),
+        def.field,
+        values.length ? buildFilter(def.field, keep, values) : null,
+      ),
     );
   }
 
@@ -389,60 +438,77 @@ export class FilterAddMenu {
 @Component({
   selector: 'app-filter-add-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HlmPopoverImports, HlmTooltip, LucideDynamicIcon, FilterAddMenu],
+  imports: [HlmPopoverImports, HlmTooltip, LucideDynamicIcon, FilterMenu],
   host: { class: 'contents' },
   template: `
-    <hlm-popover
-      class="contents"
-      [align]="align()"
-      [sideOffset]="6"
-      [state]="isOpen() ? 'open' : 'closed'"
-      (stateChanged)="isOpen.set($event === 'open')"
-    >
-      @switch (variant()) {
-        @case ('plus') {
-          <button
-            hlmPopoverTrigger
-            type="button"
-            class="border-border text-muted-foreground hover:text-foreground hover:bg-hover aria-expanded:bg-hover flex size-7 shrink-0 items-center justify-center border outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            aria-label="Add filter"
-            aria-keyshortcuts="f"
-            hlmTooltip="Add filter · F"
-          >
-            <svg [lucideIcon]="plusIcon" [size]="14"></svg>
-          </button>
+    @if (inline()) {
+      <app-filter-menu
+        [entity]="entity()"
+        [filters]="filters()"
+        [extended]="extended()"
+        [items]="items()"
+        [ctx]="ctx()"
+        [wide]="true"
+        (filtersChange)="filtersChange.emit($event)"
+        (done)="isOpen.set(false)"
+      />
+    } @else {
+      <hlm-popover
+        class="contents"
+        [align]="align()"
+        [sideOffset]="6"
+        [state]="isOpen() ? 'open' : 'closed'"
+        (stateChanged)="isOpen.set($event === 'open')"
+      >
+        @switch (variant()) {
+          @case ('plus') {
+            <button
+              hlmPopoverTrigger
+              type="button"
+              class="border-border text-muted-foreground hover:text-foreground hover:bg-hover aria-expanded:bg-hover flex size-7 shrink-0 items-center justify-center border outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              aria-label="Add filter"
+              aria-keyshortcuts="f"
+              hlmTooltip="Add filter · F"
+            >
+              <svg [lucideIcon]="plusIcon" [size]="14"></svg>
+            </button>
+          }
+          @default {
+            <button
+              hlmPopoverTrigger
+              type="button"
+              class="border-border text-muted-foreground hover:text-foreground hover:bg-hover aria-expanded:bg-hover aria-expanded:text-foreground flex h-7 shrink-0 items-center gap-1.5 border px-2 text-[12.5px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              [class.border-delta-line/50]="count() > 0"
+              [class.text-foreground]="count() > 0"
+              aria-keyshortcuts="f"
+              [attr.aria-label]="count() ? 'Filter, ' + count() + ' active' : 'Filter'"
+              hlmTooltip="Filter · F"
+            >
+              <svg [lucideIcon]="filterIcon" [size]="14"></svg>
+              <span class="max-sm:hidden">Filter</span>
+              @if (count() > 0) {
+                <span
+                  class="bg-delta-line/15 text-delta min-w-4 px-1 text-center text-[11px] tabular-nums"
+                  >{{ count() }}</span
+                >
+              }
+            </button>
+          }
         }
-        @default {
-          <button
-            hlmPopoverTrigger
-            type="button"
-            class="border-border text-muted-foreground hover:text-foreground hover:bg-hover aria-expanded:bg-hover aria-expanded:text-foreground flex h-7 shrink-0 items-center gap-1.5 border px-2 text-[12.5px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            [class.border-delta-line/50]="count() > 0"
-            [class.text-foreground]="count() > 0"
-            aria-keyshortcuts="f"
-            [attr.aria-label]="count() ? 'Filter, ' + count() + ' active' : 'Filter'"
-            hlmTooltip="Filter · F"
-          >
-            <svg [lucideIcon]="filterIcon" [size]="14"></svg>
-            <span class="max-sm:hidden">Filter</span>
-            @if (count() > 0) {
-              <span class="bg-delta-line/15 text-delta min-w-4 px-1 text-center text-[11px] tabular-nums">{{ count() }}</span>
-            }
-          </button>
-        }
-      }
-      <hlm-popover-content *hlmPopoverPortal class="w-auto gap-0 overflow-visible p-0">
-        <app-filter-add-menu
-          [entity]="entity()"
-          [filters]="filters()"
-          [extended]="extended()"
-          [items]="items()"
-          [ctx]="ctx()"
-          (filtersChange)="filtersChange.emit($event)"
-          (done)="isOpen.set(false)"
-        />
-      </hlm-popover-content>
-    </hlm-popover>
+        <hlm-popover-content *hlmPopoverPortal class="w-auto gap-0 overflow-visible p-0">
+          <app-filter-menu
+            [entity]="entity()"
+            [filters]="filters()"
+            [extended]="extended()"
+            [items]="items()"
+            [ctx]="ctx()"
+            [wide]="false"
+            (filtersChange)="filtersChange.emit($event)"
+            (done)="isOpen.set(false)"
+          />
+        </hlm-popover-content>
+      </hlm-popover>
+    }
   `,
 })
 export class FilterAddButton {
@@ -456,6 +522,8 @@ export class FilterAddButton {
   readonly align = input<'start' | 'end'>('start');
   /** Active filters, shown on the Filter button. */
   readonly count = input(0);
+  /** Render the picker body directly inside a host dialog (used by the mobile bottom sheet). */
+  readonly inline = input(false);
   readonly filtersChange = output<ViewFilter[]>();
 
   protected readonly isOpen = signal(false);

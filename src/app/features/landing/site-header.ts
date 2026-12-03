@@ -37,7 +37,7 @@ import { BrandAssets, type LogoKind } from '../brand/brand-assets';
   },
   template: `
     <div
-      class="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-6 px-5 md:px-10 xl:px-[120px]"
+      class="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-5 md:px-10 xl:px-[120px]"
     >
       <a
         routerLink="/"
@@ -80,7 +80,7 @@ import { BrandAssets, type LogoKind } from '../brand/brand-assets';
           >Changelog</a
         >
       </nav>
-      <div class="flex items-center gap-5">
+      <div class="flex shrink-0 items-center gap-3 sm:gap-5">
         <button
           type="button"
           class="text-faint hover:text-foreground -mr-2 inline-flex size-7 items-center justify-center transition-colors"
@@ -104,7 +104,7 @@ import { BrandAssets, type LogoKind } from '../brand/brand-assets';
       </div>
     </div>
     <nav
-      class="border-border flex gap-6 overflow-x-auto border-t px-5 py-2.5 text-[13px] whitespace-nowrap md:px-10 lg:hidden"
+      class="border-border flex gap-6 overflow-x-auto border-t px-4 py-2.5 text-[13px] whitespace-nowrap sm:px-5 md:px-10 lg:hidden"
       aria-label="Site"
     >
       <a routerLink="/why" routerLinkActive="text-foreground" class="text-muted-foreground"
@@ -161,7 +161,10 @@ export class SiteHeader {
 
   /** Copies the variant that reads on the current theme. */
   protected copy(kind: LogoKind): void {
-    void this.brand.copySvg(kind, this.theme.resolved() === 'dark' ? 'colour-dark' : 'colour-light');
+    void this.brand.copySvg(
+      kind,
+      this.theme.resolved() === 'dark' ? 'colour-dark' : 'colour-light',
+    );
   }
 
   protected themeIcon() {

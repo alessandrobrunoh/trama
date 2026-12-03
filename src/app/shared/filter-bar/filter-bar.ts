@@ -60,6 +60,7 @@ import { iconOfField, nounOfField } from './filter-fields';
 import { FilterAddButton } from './filter-add-menu';
 import { CHIP_SEGMENT, CHIP_SEGMENT_BUTTON, FilterChip } from './filter-chip';
 import { FilterMenu } from './filter-menu';
+import { MobileBottomSheet } from '../mobile-bottom-sheet';
 
 export interface FilterBarSort {
   field: string;
@@ -135,6 +136,7 @@ interface ViewChip {
     FilterAddButton,
     FilterChip,
     FilterMenu,
+    MobileBottomSheet,
   ],
   host: { class: 'flex min-w-0 items-center gap-2 max-md:flex-nowrap md:flex-wrap' },
   template: `
@@ -268,8 +270,19 @@ interface ViewChip {
 
         @if (c.hasValue) {
           @if (c.editable && canEdit()) {
+            <button
+              type="button"
+              [class]="segmentButton + ' md:hidden'"
+              [attr.aria-label]="'Edit ' + c.label + ' filter values: ' + c.valueText"
+              (click)="mobileValueField.set(c.field)"
+            >
+              @if (c.lead) {
+                <app-option-leading [option]="c.lead" />
+              }
+              <span class="text-foreground truncate">{{ c.valueText }}</span>
+            </button>
             <hlm-popover
-              class="contents"
+              class="contents max-md:hidden"
               align="start"
               [sideOffset]="6"
               [state]="valueOpen() === c.field ? 'open' : 'closed'"
@@ -428,6 +441,26 @@ interface ViewChip {
       }
       <ng-content select="[trailing]" />
     </div>
+
+    <app-mobile-bottom-sheet
+      [open]="!!mobileValueField()"
+      [title]="mobileValueTitle()"
+      (dismissed)="mobileValueField.set(null)"
+    >
+      @if (mobileValueField(); as field) {
+        <app-filter-menu
+          [entity]="entity()"
+          [filters]="filters()"
+          [extended]="extended()"
+          [items]="items()"
+          [ctx]="ctx()"
+          [field]="field"
+          [wide]="true"
+          (filtersChange)="filtersChange.emit($event)"
+          (done)="mobileValueField.set(null)"
+        />
+      }
+    </app-mobile-bottom-sheet>
   `,
 })
 export class FilterBar {
@@ -490,6 +523,7 @@ export class FilterBar {
   private readonly addTrigger = viewChild(FilterAddButton);
   /** The field whose value popover is open. */
   protected readonly valueOpen = signal<string | null>(null);
+  protected readonly mobileValueField = signal<string | null>(null);
 
   protected readonly fields = computed(() => filterFields(this.entity(), this.extended()));
   protected readonly groupableFields = computed(() => FIELD_DEFS[this.entity()].filter((f) => f.groupable));
@@ -540,6 +574,10 @@ export class FilterBar {
   /** How many of `chips` have a filter on them. */
   protected readonly activeCount = computed(() => this.chips().filter((c) => !c.placeholder).length);
   protected readonly lockedChips = computed<Chip[]>(() => this.locked().map((f) => this.chipOf(f)));
+  protected readonly mobileValueTitle = computed(() => {
+    const field = this.mobileValueField();
+    return field ? `Filter ${fieldLabel(this.entity(), field)}` : 'Filter';
+  });
 
   /** Open the "add filter" menu (the F shortcut). */
   openAdd(): void {

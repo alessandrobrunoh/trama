@@ -59,7 +59,9 @@ abstract class IssueItemBase {
 
   protected readonly check = LucideCheck;
   protected readonly slug = computed(() => this.store.slug() ?? '');
-  protected readonly quiet = computed(() => isClosedIssue(this.issue(), this.store.settings().statuses.issue));
+  protected readonly quiet = computed(() =>
+    isClosedIssue(this.issue(), this.store.settings().statuses.issue),
+  );
   protected readonly show = computed(() => {
     const h = new Set(this.hidden());
     return {
@@ -69,7 +71,9 @@ abstract class IssueItemBase {
     };
   });
   /** Shown when the issue is estimated and the workspace still uses estimates (or the value is kept anyway). */
-  protected readonly hasEstimate = computed(() => this.issue().estimate !== undefined && this.issue().estimate !== null);
+  protected readonly hasEstimate = computed(
+    () => this.issue().estimate !== undefined && this.issue().estimate !== null,
+  );
   /** The estimate cell: an estimated task keeps it; others get an empty cell people can click while estimates are on. */
   protected readonly showEstimate = computed(
     () =>
@@ -86,7 +90,12 @@ abstract class IssueItemBase {
   /** A due date in the past on a task that is still open. */
   protected readonly overdue = computed(() => {
     const due = this.issue().dueDate;
-    return this.dateField() === 'dueDate' && !!due && !this.quiet() && differenceInCalendarDays(parseISO(due), new Date()) < 0;
+    return (
+      this.dateField() === 'dueDate' &&
+      !!due &&
+      !this.quiet() &&
+      differenceInCalendarDays(parseISO(due), new Date()) < 0
+    );
   });
   private readonly children = inject(TaskChildren);
   /** Sub-tasks of the task (all of them, wherever they sit) and how many are finished. */
@@ -123,7 +132,8 @@ abstract class IssueItemBase {
    */
   protected onDblClick(e: MouseEvent): void {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if ((e.target as HTMLElement | null)?.closest('a, button, input, textarea, [role="checkbox"]')) return;
+    if ((e.target as HTMLElement | null)?.closest('a, button, input, textarea, [role="checkbox"]'))
+      return;
     this.actions.open(this.issue());
   }
 
@@ -161,20 +171,39 @@ abstract class IssueItemBase {
         (startCommit)="toggleMe()"
         (endCommit)="toggleDone()"
       >
-        <button swipeStart type="button" class="swipe-action swipe-action--blue" (click)="toggleMe()">
-          <svg [lucideIcon]="mine() ? unassignIcon : assignIcon" [size]="20" aria-hidden="true"></svg>
+        <button
+          swipeStart
+          type="button"
+          class="swipe-action swipe-action--blue"
+          (click)="toggleMe()"
+        >
+          <svg
+            [lucideIcon]="mine() ? unassignIcon : assignIcon"
+            [size]="20"
+            aria-hidden="true"
+          ></svg>
           <span>{{ mine() ? 'Unassign' : 'Assign me' }}</span>
         </button>
-        <button swipeEnd type="button" class="swipe-action swipe-action--grey" (click)="actions.openPrompt('priority', [i.id])">
+        <button
+          swipeEnd
+          type="button"
+          class="swipe-action swipe-action--grey"
+          (click)="actions.openPrompt('priority', [i.id])"
+        >
           <svg [lucideIcon]="flagIcon" [size]="20" aria-hidden="true"></svg>
           <span>Priority</span>
         </button>
-        <button swipeEnd type="button" class="swipe-action swipe-action--green" (click)="toggleDone()">
+        <button
+          swipeEnd
+          type="button"
+          class="swipe-action swipe-action--green"
+          (click)="toggleDone()"
+        >
           <svg [lucideIcon]="quiet() ? reopenIcon : check" [size]="20" aria-hidden="true"></svg>
           <span>{{ quiet() ? 'Reopen' : 'Done' }}</span>
         </button>
         <div
-          class="issue-m relative flex items-center gap-1 pl-1 pr-3"
+          class="issue-m relative flex min-h-[92px] flex-col gap-2.5 border-b border-border px-4 py-3"
           [class.bg-selected]="selected()"
           [class.opacity-55]="ghost()"
           [style.padding-left.px]="tree() ? 4 + depth() * 16 : null"
@@ -190,7 +219,8 @@ abstract class IssueItemBase {
             [attr.aria-label]="i.key + ' ' + i.title"
             (click)="onPressedLinkClick($event)"
           ></a>
-          @if (selectable() && selecting()) {
+          <div class="flex min-w-0 items-center gap-2">
+          @if (selectable()) {
             <button
               type="button"
               role="checkbox"
@@ -200,8 +230,10 @@ abstract class IssueItemBase {
               (click)="onCheck($event)"
             >
               <span
-                class="border-input flex size-5 items-center justify-center rounded-full border"
-                [class]="selected() ? 'bg-primary border-primary text-primary-foreground' : 'bg-background'"
+                class="border-input flex size-5 items-center justify-center border"
+                [class]="
+                  selected() ? 'bg-primary border-primary text-primary-foreground' : 'bg-background'
+                "
               >
                 @if (selected()) {
                   <svg [lucideIcon]="check" [size]="12" [strokeWidth]="3"></svg>
@@ -209,166 +241,207 @@ abstract class IssueItemBase {
               </span>
             </button>
           }
-          @if (tree() && childCount() > 0) {
-            <button
-              type="button"
-              class="text-muted-foreground issue-m__tap relative flex items-center justify-center"
-              [attr.aria-expanded]="expanded()"
-              [attr.aria-label]="(expanded() ? 'Collapse' : 'Expand') + ' sub-tasks of ' + i.key"
-              (click)="onToggle($event)"
-            >
-              <svg [lucideIcon]="expanded() ? chevronDown : chevronRight" [size]="16"></svg>
-            </button>
-          }
-          <app-issue-prop class="issue-m__tap relative" [issue]="i" field="status" [size]="20" />
-          <span class="pointer-events-none flex min-w-0 flex-1 flex-col gap-0.5 py-2.5">
-            <span class="line-clamp-2 text-[15px] leading-snug" [class.text-muted-foreground]="quiet()">{{ i.title }}</span>
-            <span class="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
-              <span class="font-mono">{{ i.key }}</span>
-              @if (i.priority !== 'none') {
-                <app-priority-icon [priority]="i.priority" />
-              }
-              @if (date() !== '—') {
-                <span class="ml-auto shrink-0 tabular-nums" [class.text-red]="overdue()">{{ date() }}</span>
-              }
+            <span class="min-w-0 flex-1 truncate font-mono text-[12px] leading-4 text-muted-foreground">
+              {{ i.key }}
             </span>
-          </span>
-          @if (s.assignee) {
-            <app-issue-prop class="issue-m__tap relative" [issue]="i" field="assignee" [avatarSize]="24" />
-          }
+            <app-issue-prop
+              class="issue-m__tap relative shrink-0"
+              [issue]="i"
+              field="status"
+              [chip]="true"
+              [caret]="false"
+            />
+          </div>
+          <a
+            class="relative z-[1] line-clamp-2 text-[16px] leading-5 text-foreground"
+            [routerLink]="['/', slug(), 'tasks', i.key]"
+            (click)="onPressedLinkClick($event)"
+          >{{ i.title }}</a>
+          <div class="relative z-[1] flex min-w-0 items-center gap-2 font-mono text-[10px] leading-4">
+            @if (i.threadUrl) {
+              <span class="inline-flex min-h-7 shrink-0 items-center gap-1 border border-delta-line/50 px-2 text-delta-line">
+                <span class="size-1.5 bg-delta-line" aria-hidden="true"></span>
+                Thread linked
+              </span>
+            } @else {
+              <span class="inline-flex min-h-7 shrink-0 items-center gap-1 border border-border px-2 text-muted-foreground">
+                <span class="size-1.5 bg-faint" aria-hidden="true"></span>
+                No thread
+              </span>
+            }
+            @if (subTotal()) {
+              <span class="inline-flex shrink-0 items-center gap-1 text-muted-foreground" aria-label="Subtasks">
+                <svg [lucideIcon]="subtaskIcon" [size]="12" aria-hidden="true"></svg>
+                {{ subDone() }}/{{ subTotal() }}
+              </span>
+            }
+            @if (i.priority !== 'none') {
+              <app-priority-icon [priority]="i.priority" />
+            }
+            @if (date() !== '—') {
+              <span class="ml-auto shrink-0 tabular-nums text-muted-foreground" [class.text-red]="overdue()">{{ date() }}</span>
+            }
+            @if (s.assignee) {
+              <app-issue-prop class="issue-m__tap relative shrink-0" [issue]="i" field="assignee" [avatarSize]="24" />
+            }
+          </div>
         </div>
       </app-swipe-row>
     } @else {
-    <!-- v3 row: ☐ · priority · key · title … sub-tasks · thread · source · status · avatar · EST · due.
+      <!-- v3 row: ☐ · priority · key · title … sub-tasks · thread · source · status · avatar · EST · due.
          A sub-task (depth > 0) sits on a darker band, indented, with ↳ and its own done state. -->
-    <div
-      [attr.data-row-id]="ghost() ? null : i.id"
-      class="group/row border-border relative flex items-center border-b px-4"
-      [class]="rowState()"
-      [class.opacity-55]="ghost()"
-      [style.padding-left.px]="subtask() ? 54 + (depth() - 1) * 20 : null"
-      [attr.data-depth]="tree() ? depth() : null"
-      (dblclick)="onDblClick($event)"
-    >
-      <a
-        [routerLink]="['/', slug(), 'tasks', i.key]"
-        class="focus-visible:ring-ring absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-inset"
-        [attr.aria-label]="i.key + ' ' + i.title"
-        (click)="onLinkClick($event)"
-      ></a>
-
-      @if (subtask()) {
-        <svg
-          [lucideIcon]="subtaskIcon"
-          [size]="13"
-          class="text-faint pointer-events-none shrink-0"
-          aria-hidden="true"
-        ></svg>
-      }
-      @if (selectable()) {
-        <button
-          type="button"
-          role="checkbox"
-          [attr.aria-checked]="selected()"
-          [attr.aria-label]="'Select ' + i.key"
-          class="focus-visible:ring-ring relative flex size-3.5 shrink-0 items-center justify-center border outline-none focus-visible:ring-1"
-          [class]="checkTone()"
-          (click)="onCheck($event)"
-        >
-          @if (selected()) {
-            <svg [lucideIcon]="check" [size]="10" [strokeWidth]="3"></svg>
-          }
-        </button>
-      } @else {
-        <span class="size-3.5 shrink-0" aria-hidden="true"></span>
-      }
-
-      @if (!subtask() && i.priority !== 'none') {
-        <app-issue-cell class="relative" [issue]="i" field="priority" />
-      }
-      <span class="text-faint shrink-0 font-mono text-[11px] max-sm:hidden">{{ i.key }}</span>
-      <span
-        class="min-w-0 truncate"
-        [class]="subtask() ? 'text-[13px]' : 'text-[13.5px]'"
-        [class.text-muted-foreground]="quiet()"
+      <div
+        [attr.data-row-id]="ghost() ? null : i.id"
+        class="group/row border-border relative flex items-center border-b px-4"
+        [class]="rowState()"
+        [class.opacity-55]="ghost()"
+        [style.padding-left.px]="subtask() ? 54 + (depth() - 1) * 20 : null"
+        [attr.data-depth]="tree() ? depth() : null"
+        (dblclick)="onDblClick($event)"
       >
-        {{ i.title }}
-      </span>
-      <span class="min-w-0 flex-1"></span>
-
-      @if (!subtask()) {
-        <!-- the sub-task count is also the expand / collapse control -->
-        <button
-          type="button"
-          class="relative flex shrink-0 items-center gap-[5px] font-mono text-[11px] tabular-nums outline-none focus-visible:underline max-sm:hidden"
-          [class]="subTotal() > 0 ? (expanded() ? 'text-foreground' : 'text-faint hover:text-foreground') : 'text-faint'"
-          [disabled]="!tree() || childCount() === 0"
-          [attr.aria-expanded]="tree() && childCount() > 0 ? expanded() : null"
-          [attr.aria-label]="subTotal() + (subTotal() === 1 ? ' sub-task' : ' sub-tasks') + (tree() && childCount() > 0 ? (expanded() ? ', collapse' : ', expand') : '')"
-          (click)="onToggle($event)"
-          (dblclick)="$event.stopPropagation()"
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12h-8" /><path d="M21 6H8" /><path d="M21 18h-8" /><path d="M3 6v4c0 1.1.9 2 2 2h3" /><path d="M3 10v6c0 1.1.9 2 2 2h3" />
-          </svg>
-          {{ subTotal() > 0 ? subDone() + '/' + subTotal() : '–' }}
-        </button>
-      }
-      @if (i.threadUrl) {
         <a
-          class="relative max-lg:hidden"
-          [href]="i.threadUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open the thread"
-          (click)="$event.stopPropagation()"
+          [routerLink]="['/', slug(), 'tasks', i.key]"
+          class="focus-visible:ring-ring absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-inset"
+          [attr.aria-label]="i.key + ' ' + i.title"
+          (click)="onLinkClick($event)"
+        ></a>
+
+        @if (subtask()) {
+          <svg
+            [lucideIcon]="subtaskIcon"
+            [size]="13"
+            class="text-faint pointer-events-none shrink-0"
+            aria-hidden="true"
+          ></svg>
+        }
+        @if (selectable()) {
+          <button
+            type="button"
+            role="checkbox"
+            [attr.aria-checked]="selected()"
+            [attr.aria-label]="'Select ' + i.key"
+            class="focus-visible:ring-ring relative flex size-3.5 shrink-0 items-center justify-center border outline-none focus-visible:ring-1"
+            [class]="checkTone()"
+            (click)="onCheck($event)"
+          >
+            @if (selected()) {
+              <svg [lucideIcon]="check" [size]="10" [strokeWidth]="3"></svg>
+            }
+          </button>
+        } @else {
+          <span class="size-3.5 shrink-0" aria-hidden="true"></span>
+        }
+
+        @if (!subtask() && i.priority !== 'none') {
+          <app-issue-cell class="relative" [issue]="i" field="priority" />
+        }
+        <span class="text-faint shrink-0 font-mono text-[11px] max-sm:hidden">{{ i.key }}</span>
+        <span
+          class="min-w-0 truncate"
+          [class]="subtask() ? 'text-[13px]' : 'text-[13.5px]'"
+          [class.text-muted-foreground]="quiet()"
         >
-          <v3-thread [issue]="i" />
-        </a>
-      } @else {
-        <v3-thread class="max-lg:hidden" [issue]="i" />
-      }
-      @if (!subtask()) {
-        @if (sourceUrl(); as href) {
+          {{ i.title }}
+        </span>
+        <span class="min-w-0 flex-1"></span>
+
+        @if (!subtask()) {
+          <!-- the sub-task count is also the expand / collapse control -->
+          <button
+            type="button"
+            class="relative flex shrink-0 items-center gap-[5px] font-mono text-[11px] tabular-nums outline-none focus-visible:underline max-sm:hidden"
+            [class]="
+              subTotal() > 0
+                ? expanded()
+                  ? 'text-foreground'
+                  : 'text-faint hover:text-foreground'
+                : 'text-faint'
+            "
+            [disabled]="!tree() || childCount() === 0"
+            [attr.aria-expanded]="tree() && childCount() > 0 ? expanded() : null"
+            [attr.aria-label]="
+              subTotal() +
+              (subTotal() === 1 ? ' sub-task' : ' sub-tasks') +
+              (tree() && childCount() > 0 ? (expanded() ? ', collapse' : ', expand') : '')
+            "
+            (click)="onToggle($event)"
+            (dblclick)="$event.stopPropagation()"
+          >
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12h-8" />
+              <path d="M21 6H8" />
+              <path d="M21 18h-8" />
+              <path d="M3 6v4c0 1.1.9 2 2 2h3" />
+              <path d="M3 10v6c0 1.1.9 2 2 2h3" />
+            </svg>
+            {{ subTotal() > 0 ? subDone() + '/' + subTotal() : '–' }}
+          </button>
+        }
+        @if (i.threadUrl) {
           <a
-            class="relative max-xl:hidden"
-            [href]="href"
+            class="relative max-lg:hidden"
+            [href]="i.threadUrl"
             target="_blank"
             rel="noopener noreferrer"
-            title="Open in the source tracker"
+            title="Open the thread"
             (click)="$event.stopPropagation()"
           >
-            <v3-source [issue]="i" />
+            <v3-thread [issue]="i" />
           </a>
         } @else {
-          <v3-source class="max-xl:hidden" [issue]="i" />
+          <v3-thread class="max-lg:hidden" [issue]="i" />
         }
-      }
-      @if (subtask() && showEstimate()) {
-        <app-issue-cell class="relative max-lg:hidden" [issue]="i" field="estimate" />
-      }
-      <app-issue-cell class="relative" [issue]="i" field="status" />
-      @if (s.assignee) {
-        <app-issue-cell
-          class="relative"
-          [class]="i.assigneeId ? '' : 'invisible'"
-          [issue]="i"
-          field="assignee"
-        />
-      }
-      @if (!subtask() && showEstimate()) {
-        <app-issue-cell class="relative max-lg:hidden" [issue]="i" field="estimate" />
-      }
-      @if (s.date && !subtask()) {
-        <span
-          class="min-w-12 shrink-0 text-right font-mono text-[11px] tabular-nums max-sm:hidden"
-          [class]="overdue() ? 'text-red' : 'text-muted-foreground'"
-          [attr.aria-label]="dateTitle()"
-          [attr.title]="dateTitle()"
-          >{{ date() }}</span
-        >
-      }
-    </div>
+        @if (!subtask()) {
+          @if (sourceUrl(); as href) {
+            <a
+              class="relative max-xl:hidden"
+              [href]="href"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open in the source tracker"
+              (click)="$event.stopPropagation()"
+            >
+              <v3-source [issue]="i" />
+            </a>
+          } @else {
+            <v3-source class="max-xl:hidden" [issue]="i" />
+          }
+        }
+        @if (subtask() && showEstimate()) {
+          <app-issue-cell class="relative max-lg:hidden" [issue]="i" field="estimate" />
+        }
+        <app-issue-cell class="relative" [issue]="i" field="status" />
+        @if (s.assignee) {
+          <app-issue-cell
+            class="relative"
+            [class]="i.assigneeId ? '' : 'invisible'"
+            [issue]="i"
+            field="assignee"
+          />
+        }
+        @if (!subtask() && showEstimate()) {
+          <app-issue-cell class="relative max-lg:hidden" [issue]="i" field="estimate" />
+        }
+        @if (s.date && !subtask()) {
+          <span
+            class="min-w-12 shrink-0 text-right font-mono text-[11px] tabular-nums max-sm:hidden"
+            [class]="overdue() ? 'text-red' : 'text-muted-foreground'"
+            [attr.aria-label]="dateTitle()"
+            [attr.title]="dateTitle()"
+            >{{ date() }}</span
+          >
+        }
+      </div>
     }
   `,
 })
@@ -518,7 +591,7 @@ export class IssueRow extends IssueItemBase {
           role="checkbox"
           [attr.aria-checked]="selected()"
           [attr.aria-label]="'Select ' + i.key"
-          class="focus-visible:ring-ring absolute -top-[5px] -left-[5px] z-[1] flex size-3.5 items-center justify-center border outline-none focus-visible:opacity-100 focus-visible:ring-1"
+          class="focus-visible:ring-ring absolute -top-[5px] -left-[5px] z-[1] flex size-3.5 items-center justify-center border outline-none focus-visible:opacity-100 focus-visible:ring-1 max-md:-top-3 max-md:-left-3 max-md:size-9"
           [class]="
             selected()
               ? 'border-delta-line bg-delta-line text-white opacity-100'
@@ -563,8 +636,22 @@ export class IssueRow extends IssueItemBase {
             class="text-faint flex items-center gap-1 font-mono text-[10.5px] tabular-nums"
             [attr.aria-label]="subDone() + ' of ' + subTotal() + ' sub-tasks done'"
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12h-8" /><path d="M21 6H8" /><path d="M21 18h-8" /><path d="M3 6v4c0 1.1.9 2 2 2h3" /><path d="M3 10v6c0 1.1.9 2 2 2h3" />
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12h-8" />
+              <path d="M21 6H8" />
+              <path d="M21 18h-8" />
+              <path d="M3 6v4c0 1.1.9 2 2 2h3" />
+              <path d="M3 10v6c0 1.1.9 2 2 2h3" />
             </svg>
             {{ subDone() }}/{{ subTotal() }}
           </span>

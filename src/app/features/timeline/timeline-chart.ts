@@ -158,7 +158,7 @@ interface Band extends AxisBand {
     '(window:resize)': 'measure()',
   },
   template: `
-    @if (isMobile()) {
+    @if (isMobile() && !mobileTimeline()) {
       @if (mobileRows().length === 0) {
         <app-empty-state
           class="m-auto"
@@ -215,9 +215,10 @@ interface Band extends AxisBand {
     } @else {
       <div
         #scroller
-        class="min-h-0 flex-1 overflow-auto"
+        class="min-h-0 flex-1 overflow-auto max-md:[overscroll-behavior-x:contain]"
         role="list"
         aria-label="Tasks on a timeline"
+        tabindex="0"
         (scroll)="measure()"
       >
         <div class="relative flex min-h-full flex-col" [style.width.px]="totalWidth()" [style.min-width]="'100%'">
@@ -463,6 +464,8 @@ export class TimelineChart {
   readonly projects = input<readonly Project[]>([]);
   /** Tasks to place on the axis (already filtered by the page); null = every task. */
   readonly issues = input<readonly Issue[] | null>(null);
+  /** Show the task timeline on phones rather than the project-summary list. */
+  readonly mobileTimeline = input(false);
   readonly zoom = input<Zoom>('month');
   readonly group = input<TimelineGroup>('milestone');
 

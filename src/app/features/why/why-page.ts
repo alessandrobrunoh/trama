@@ -20,7 +20,7 @@ interface Difference {
   selector: 'app-why-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SiteHeader, SiteFooter, SiteCta],
-  host: { class: 'bg-background text-foreground block min-h-svh overflow-x-clip leading-normal' },
+  host: { class: 'bg-background text-foreground block min-h-svh leading-normal' },
   template: `
     <app-site-header />
 
@@ -109,7 +109,7 @@ interface Difference {
         </div>
         <div class="grid gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           @for (item of differences; track item.n) {
-            <article class="border-border flex flex-col gap-3 border-t py-6 pr-8">
+            <article class="border-border flex min-w-0 flex-col gap-3 border-t py-6 pr-2 sm:pr-8">
               <span class="text-primary font-mono text-[12px]">{{ item.n }}</span>
               <h3 class="text-foreground text-[18px] font-semibold">{{ item.title }}</h3>
               <p class="text-muted-foreground text-[14.5px] leading-[23px]">{{ item.body }}</p>

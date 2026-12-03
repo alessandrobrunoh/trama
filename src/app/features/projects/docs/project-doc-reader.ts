@@ -92,7 +92,7 @@ const ARTICLE =
             <h1 class="font-title text-foreground m-0 min-w-0 flex-1 text-[30px] leading-[36px] font-normal tracking-[-0.4px] [overflow-wrap:anywhere]">
               {{ shownTitle() }}
             </h1>
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex max-w-full flex-wrap items-center gap-2">
               <button hlmBtn variant="outline" size="sm" class="gap-1.5" (click)="historyOpen.set(true)">
                 <svg [lucideIcon]="historyIcon" [size]="13" aria-hidden="true"></svg>
                 History
@@ -177,7 +177,7 @@ const ARTICLE =
           </div>
         }
 
-        <app-markdown [class]="articleClass" class="max-w-[720px]" [source]="shownBody()" [link]="refs.linker()" [headingIds]="true" />
+        <app-markdown [class]="articleClass" class="w-full max-w-[720px] min-w-0" [source]="shownBody()" [link]="refs.linker()" [headingIds]="true" />
       } @else if (store.missing()) {
         <div class="border-border flex flex-col gap-2 border border-dashed px-5 py-6">
           <p class="text-foreground m-0 text-[14px]">This doc is not here any more.</p>

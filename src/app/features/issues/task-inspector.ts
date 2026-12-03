@@ -19,6 +19,7 @@ import {
   TimeEntriesStore,
   TramaStore,
   estimateOptions,
+  estimateFraction,
   formatEstimate,
   formatSpan,
 } from '../../core';
@@ -198,9 +199,19 @@ export class TaskProp {
                 triggerClass="h-[26px] px-0"
                 (valueChange)="setEstimate(i.id, $event[0])"
               >
-                <span class="font-title text-foreground text-[26px] leading-[26px] tracking-normal!">{{ estimateText() }}</span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="flex items-center gap-[2px]" aria-hidden="true">
+                    @for (pip of estimatePips; track pip) {
+                      <span
+                        class="h-[9px] w-1"
+                        [class.bg-foreground]="pip < estimateFill()"
+                        [class.bg-border-strong]="pip >= estimateFill()"
+                      ></span>
+                    }
+                  </span>
+                  <span class="font-mono text-[12px] leading-4 text-foreground">{{ estimateText() }}</span>
+                </span>
               </app-picker>
-              <span class="border-border text-muted-foreground border px-1.5 font-mono text-[10px] leading-[13px]">{{ scale() }}</span>
               <span class="flex-1"></span>
               @if (canEdit()) {
                 <button
@@ -262,7 +273,18 @@ export class TaskProp {
                 triggerClass="h-5 w-[84px] justify-start px-0"
                 (valueChange)="setEstimate(i.id, $event[0])"
               >
-                <span class="text-faint hover:text-muted-foreground font-mono text-[10px] leading-[13px]">EST {{ estimateText() }}</span>
+                <span class="inline-flex items-center gap-1.5 text-faint">
+                  <span class="flex items-center gap-[2px]" aria-hidden="true">
+                    @for (pip of estimatePips; track pip) {
+                      <span
+                        class="h-[8px] w-[3px]"
+                        [class.bg-foreground]="pip < estimateFill()"
+                        [class.bg-border-strong]="pip >= estimateFill()"
+                      ></span>
+                    }
+                  </span>
+                  <span class="font-mono text-[10px] leading-[13px]">EST {{ estimateText() }}</span>
+                </span>
               </app-picker>
               <span class="text-foreground text-[12.5px] leading-4">{{ trackedText() }}</span>
               @if (typical()) {
@@ -391,11 +413,15 @@ export class TaskInspector {
   protected readonly playIcon = LucidePlay;
   protected readonly stopIcon = LucideSquare;
   protected readonly subtasksIcon = LucideListChecks;
+  protected readonly estimatePips = [0, 1, 2, 3, 4, 5];
 
   private readonly now = signal(Date.now());
 
   protected readonly slug = computed(() => this.store.slug() ?? '');
   protected readonly issue = computed(() => this.store.getIssue(this.idOrKey()));
+  protected readonly estimateFill = computed(() =>
+    Math.round(estimateFraction(this.issue()?.estimate, this.store.estimateScale()) * this.estimatePips.length),
+  );
   protected readonly canEdit = computed(() => this.store.can('member'));
   protected readonly parent = computed(() => !!this.issue()?.parentId);
   protected readonly parentIssue = computed(() => {
@@ -489,7 +515,6 @@ export class TaskInspector {
     return `${format(parseISO(i.createdAt), 'MMM d')} by ${by}`;
   });
 
-  protected readonly scale = computed(() => this.store.estimateScale());
   protected readonly estimateText = computed(() => {
     const e = this.issue()?.estimate;
     return e === undefined || e === null ? '—' : formatEstimate(e, this.store.estimateScale());

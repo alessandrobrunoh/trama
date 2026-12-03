@@ -1,4 +1,4 @@
-import { SETTINGS_GROUPS, SETTINGS_SECTIONS, resolveSettingsSection, settingsSectionOfUrl } from './settings-nav';
+import { guestMayOpenSettings, SETTINGS_GROUPS, SETTINGS_SECTIONS, resolveSettingsSection, settingsGroupsFor, settingsSectionOfUrl } from './settings-nav';
 
 describe('settings nav', () => {
   it('opens Profile when the URL has no section', () => {
@@ -48,5 +48,16 @@ describe('settings nav', () => {
   it('has no duplicate ids', () => {
     const ids = SETTINGS_SECTIONS.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('allows guests to open a hub that only lists their permitted sections', () => {
+    expect(guestMayOpenSettings('hub')).toBe(true);
+    expect(settingsGroupsFor(true).flatMap((g) => g.sections.map((s) => s.id))).toEqual([
+      'profile',
+      'my-integrations',
+      'preferences',
+      'notifications',
+      'shortcuts',
+    ]);
   });
 });

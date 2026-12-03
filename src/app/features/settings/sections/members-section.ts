@@ -142,7 +142,7 @@ interface MemberTab {
               <app-select size="sm" label="Project" [options]="projectOptions()" [(value)]="projectFilter" />
             </div>
           }
-          <div class="w-[140px]">
+          <div class="w-full sm:w-[140px]">
             <app-select size="sm" label="Role" [options]="roleFilterOptions()" [(value)]="roleFilter" />
           </div>
           <span class="flex-1"></span>
@@ -176,9 +176,9 @@ interface MemberTab {
                 <div class="text-faint truncate font-mono text-[10.5px] leading-[normal]">{{ m.user.email }}</div>
               </div>
             </div>
-            <div class="flex w-[150px] shrink-0 items-center gap-2">
+            <div class="flex w-full items-center gap-2 sm:w-[150px] sm:shrink-0">
               @if (canAdmin() && !rules.roleLocked) {
-                <div class="w-[130px] min-w-0 ${SETTINGS_SELECT}">
+                <div class="w-full min-w-0 sm:w-[130px] ${SETTINGS_SELECT}">
                   <app-select
                     size="sm"
                     [options]="roleOptionsFor(m.membership.role)"
@@ -200,7 +200,7 @@ interface MemberTab {
                 >
               }
             </div>
-            <div class="text-text-2 flex w-[170px] shrink-0 items-center gap-2 text-[12.5px] leading-[normal]" [attr.title]="accessLabel(m.membership)">
+            <div class="text-text-2 flex w-full min-w-0 items-center gap-2 text-[12.5px] leading-[normal] sm:w-[170px] sm:shrink-0" [attr.title]="accessLabel(m.membership)">
               @if (m.membership.role === guestId) {
                 <svg [lucideIcon]="folderLockIcon" [size]="12" class="text-muted-foreground shrink-0"></svg>
               }
@@ -313,16 +313,16 @@ interface MemberTab {
               <svg [lucideIcon]="mailIcon" [size]="14" class="text-muted-foreground shrink-0"></svg>
               <span class="text-foreground truncate text-[13px] leading-[normal]">{{ i.email }}</span>
             </div>
-            <span class="text-text-2 w-[200px] shrink-0 truncate font-mono text-[10.5px] leading-[normal]">
+            <span class="text-text-2 w-full min-w-0 truncate font-mono text-[10.5px] leading-[normal] sm:w-[200px] sm:shrink-0">
               {{ roleName(i.role) }} · {{ inviteAccess(i) }}
             </span>
             <span
-              class="text-muted-foreground w-[230px] shrink-0 truncate font-mono text-[10.5px] leading-[normal]"
+              class="text-muted-foreground w-full min-w-0 truncate font-mono text-[10.5px] leading-[normal] sm:w-[230px] sm:shrink-0"
               [class.text-red]="expired(i)"
             >
               {{ inviter(i) }} · {{ createdAgo(i) }} · {{ expiry(i) }}
             </span>
-            <div class="flex w-[110px] shrink-0 items-center justify-end">
+            <div class="flex w-full items-center justify-end sm:w-[110px] sm:shrink-0">
               <button
                 hlmBtn
                 variant="ghost"

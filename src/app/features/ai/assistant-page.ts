@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { LucideDynamicIcon, LucideInfo } from '@lucide/angular';
+import { LucideArrowLeft, LucideDynamicIcon, LucideHistory, LucideInfo } from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { AssistantStore, type AssistantChat } from '../../core/ai/assistant.store';
 import type { ActivityStep } from '../../core/ai/ai-api';
@@ -71,11 +71,12 @@ function savedAt(time: number, now = Date.now()): string {
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
-    <app-page-header title="Ask the records" />
+    <app-page-header class="hidden md:block" title="Ask the records" />
 
     <ng-template appTopBarActions>
       <button
         hlmBtn
+        class="hidden md:inline-flex"
         variant="outline"
         type="button"
         [attr.aria-pressed]="historyOpen()"
@@ -84,6 +85,29 @@ function savedAt(time: number, now = Date.now()): string {
         Saved answers <app-kbd keys="shift+a" />
       </button>
     </ng-template>
+
+    <header class="flex items-end gap-3 px-4 pt-3 pb-2 md:hidden">
+      <a
+        [routerLink]="['/', ai.slug(), 'overview']"
+        class="grid size-8 shrink-0 place-items-center text-foreground"
+        aria-label="Back to workspace"
+      >
+        <svg [lucideIcon]="backIcon" [size]="20" aria-hidden="true"></svg>
+      </a>
+      <div class="min-w-0 flex-1">
+        <p class="font-mono text-[10px] leading-4 text-faint uppercase">Ask Trama · {{ scopeLabel() }}</p>
+        <h1 class="font-title text-[24px] leading-7 text-foreground">Ask</h1>
+      </div>
+      <button
+        type="button"
+        class="grid size-10 shrink-0 place-items-center border border-border text-foreground"
+        [attr.aria-label]="historyOpen() ? 'Close saved answers' : 'Saved answers'"
+        [attr.aria-pressed]="historyOpen()"
+        (click)="toggleHistory()"
+      >
+        <svg [lucideIcon]="historyIcon" [size]="17" aria-hidden="true"></svg>
+      </button>
+    </header>
 
     <div class="flex min-h-0 flex-1">
       <!-- saved answers -->
@@ -270,6 +294,8 @@ export class AssistantPage {
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly historyList = viewChild<ElementRef<HTMLElement>>('historyList');
   protected readonly infoIcon = LucideInfo;
+  protected readonly backIcon = LucideArrowLeft;
+  protected readonly historyIcon = LucideHistory;
   protected readonly live = this.ai.live;
   /** Phones show either the answer or the saved answers; wider screens show both. */
   protected readonly historyOpen = signal(false);

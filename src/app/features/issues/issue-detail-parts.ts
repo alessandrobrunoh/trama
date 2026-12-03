@@ -30,7 +30,7 @@ import { UploadFile } from '../../shared/upload-file';
       <textarea
         #ta
         rows="1"
-        class="font-title w-full resize-none overflow-hidden bg-transparent text-[30px] leading-[1.2] tracking-[-0.5px]! outline-none md:text-[36px] md:leading-[36.5px]"
+        class="font-title w-full resize-none overflow-hidden bg-transparent text-[26px] leading-[1.15] tracking-[-0.5px]! outline-none md:text-[36px] md:leading-[36.5px]"
         aria-label="Task title"
         [value]="draft()"
         (input)="onInput($event)"
@@ -40,7 +40,7 @@ import { UploadFile } from '../../shared/upload-file';
       ></textarea>
     } @else {
       <h1
-        class="font-title text-foreground -mx-1 px-1 text-[30px] leading-[1.2] tracking-[-0.5px]! break-words md:text-[36px] md:leading-[36.5px]"
+        class="font-title text-foreground -mx-1 px-1 text-[26px] leading-[1.15] tracking-[-0.5px]! break-words md:text-[36px] md:leading-[36.5px]"
         [class]="canEdit() ? 'hover:bg-hover cursor-text' : ''"
         [attr.role]="canEdit() ? 'button' : null"
         [attr.tabindex]="canEdit() ? 0 : null"

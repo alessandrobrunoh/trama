@@ -18,7 +18,7 @@ import { SiteWeave } from '../landing/site-weave';
   host: { class: 'bg-background text-foreground flex min-h-svh flex-col leading-normal' },
   template: `
     <header
-      class="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between px-5 md:px-10 xl:px-[120px]"
+      class="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between px-4 sm:px-5 md:px-10 xl:px-[120px]"
     >
       <a routerLink="/" class="flex items-center gap-2.5" aria-label="Trama home">
         <app-trama-logo [size]="28" />
@@ -35,7 +35,9 @@ import { SiteWeave } from '../landing/site-weave';
     </header>
     <app-site-weave />
 
-    <main class="flex flex-1 items-start justify-center px-5 pt-14 pb-16 sm:pt-[min(14svh,112px)]">
+    <main
+      class="flex flex-1 items-start justify-center px-4 pt-8 pb-12 sm:px-5 sm:pt-[min(14svh,112px)] sm:pb-16"
+    >
       <div class="flex w-full max-w-[400px] flex-col gap-8">
         <div class="flex flex-col gap-3.5">
           @if (kicker()) {
@@ -54,9 +56,7 @@ import { SiteWeave } from '../landing/site-weave';
           }
         </div>
         <div class="flex flex-col"><ng-content /></div>
-        <div
-          class="border-border text-muted-foreground border-t pt-5 text-[13px] empty:hidden"
-        >
+        <div class="border-border text-muted-foreground border-t pt-5 text-[13px] empty:hidden">
           <ng-content select="[footer]" />
         </div>
       </div>

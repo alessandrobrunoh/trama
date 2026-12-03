@@ -46,7 +46,7 @@ const MARKER: Record<MilestoneState, string> = {
   template: `
     @if (strip(); as s) {
       <v3-section-title title="Roadmap" [caption]="s.caption" />
-      <div class="relative h-[104px] w-full" role="img" [attr.aria-label]="s.label">
+      <div class="relative hidden h-[104px] w-full md:block" role="img" [attr.aria-label]="s.label">
         @for (m of s.months; track m.day) {
           <span class="bg-border absolute top-[18px] h-[70px] w-px" [style.left.%]="m.at"></span>
           <span class="text-faint absolute top-[18px] ml-1.5 font-mono text-[10px] leading-3" [style.left.%]="m.at">{{ m.label }}</span>
@@ -86,6 +86,34 @@ const MARKER: Record<MilestoneState, string> = {
           }
         }
       </div>
+      <ul class="flex flex-col md:hidden" aria-label="Roadmap milestones">
+        @for (m of s.marks; track m.id) {
+          <li class="border-border border-b">
+            @if (m.tasks) {
+              <a
+                class="flex min-h-14 items-center gap-3 py-2"
+                [routerLink]="link()"
+                [queryParams]="m.query"
+              >
+                <span class="size-3 shrink-0" [class]="m.cls" aria-hidden="true"></span>
+                <span class="flex min-w-0 flex-1 flex-col gap-1">
+                  <span class="text-foreground truncate text-sm">{{ m.name }}</span>
+                  <span class="text-muted-foreground truncate font-mono text-[11px]">{{ m.note }}</span>
+                </span>
+                <span class="text-faint shrink-0" aria-hidden="true">›</span>
+              </a>
+            } @else {
+              <div class="flex min-h-14 items-center gap-3 py-2">
+                <span class="size-3 shrink-0" [class]="m.cls" aria-hidden="true"></span>
+                <span class="flex min-w-0 flex-1 flex-col gap-1">
+                  <span class="text-foreground truncate text-sm">{{ m.name }}</span>
+                  <span class="text-muted-foreground truncate font-mono text-[11px]">{{ m.note }}</span>
+                </span>
+              </div>
+            }
+          </li>
+        }
+      </ul>
     }
   `,
 })

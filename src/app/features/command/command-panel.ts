@@ -71,9 +71,8 @@ export function commandFilter(value: string, search: string): boolean {
  * Height comes from the panel, which grows with its rows up to a cap.
  */
 export const COMMAND_DIALOG_CLASS =
-  // Widths use viewport units: the CDK pane shrink-wraps its content, so a `%` width collapses to the content width.
-  // Pinned to the viewport (frame 01: top 140 of 900) so the panel stays put while the list grows.
-  'fixed top-[min(12vh,5rem)] sm:top-[15.5svh] left-[max(0.75rem,calc(50vw-16rem))] sm:left-[max(1rem,calc(50vw-320px))] w-[min(32rem,calc(100vw-1.5rem))] sm:w-[min(640px,calc(100vw-2rem))] max-w-none sm:max-w-none mx-0 translate-y-0 gap-0 overflow-hidden rounded-lg p-0 duration-150 data-open:slide-in-from-top-2 data-closed:slide-out-to-top-2';
+  // Full-screen search on phones; centered command surface on wider screens.
+  'fixed inset-0 sm:inset-auto sm:top-[15.5svh] sm:right-auto sm:bottom-auto sm:left-[max(1rem,calc(50vw-320px))] h-[100dvh] max-h-none w-screen sm:h-auto sm:max-h-[min(80svh,40rem)] sm:w-[min(640px,calc(100vw-2rem))] max-w-none sm:max-w-none mx-0 translate-y-0 gap-0 overflow-hidden rounded-none sm:rounded-lg p-0 duration-150 data-open:slide-in-from-top-2 data-closed:slide-out-to-top-2';
 
 /**
  * Shared body of the ⌘K palette and the `/` search dialog (Pen "Dialog · 01 Command palette"):
@@ -110,7 +109,7 @@ export const COMMAND_DIALOG_CLASS =
     </ng-template>
 
     <hlm-command
-      class="h-auto max-h-[min(34rem,78svh)]"
+      class="h-full max-h-none sm:h-auto sm:max-h-[min(34rem,78svh)]"
       [filter]="filter"
       [(search)]="query"
     >
@@ -169,7 +168,7 @@ export const COMMAND_DIALOG_CLASS =
       </div>
 
       <hlm-command-list
-        class="max-h-[min(26rem,calc(78svh-7.5rem))] overscroll-contain [&_[data-slot=command-item][data-selected]]:bg-hover [&_[data-slot=command-item][data-selected]]:shadow-[inset_2px_0_0_var(--primary)]"
+        class="max-h-[calc(100dvh-3.5rem)] overscroll-contain sm:max-h-[min(26rem,calc(78svh-7.5rem))] [&_[data-slot=command-item][data-selected]]:bg-hover [&_[data-slot=command-item][data-selected]]:shadow-[inset_2px_0_0_var(--primary)]"
       >
         @if (page() === 'status') {
           <hlm-command-group>

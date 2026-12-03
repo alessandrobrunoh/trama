@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideDynamicIcon, LucideTriangleAlert } from '@lucide/angular';
+import { LucideChevronLeft, LucideDynamicIcon, LucideTriangleAlert } from '@lucide/angular';
 import { usePageCrumbs } from '../../layout/page-chrome';
 import { TramaStore } from '../../core/stores/trama.store';
 import { EmptyState } from '../../shared/empty-state';
@@ -75,26 +75,32 @@ const WIDE = new Set([
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
-    <app-page-header [title]="current()?.label ?? 'Settings'" />
-    <nav
-      class="border-border scrollbar-none flex shrink-0 gap-1 overflow-x-auto border-b px-3 py-2 md:hidden"
-      aria-label="Settings sections"
-    >
-      @for (g of groups(); track g.title) {
-        @for (s of g.sections; track s.id) {
-          <a
-            class="flex h-8 shrink-0 items-center gap-2 px-3 text-[13px] whitespace-nowrap"
-            [class]="sectionId() === s.id ? 'bg-hover text-foreground' : 'text-muted-foreground'"
-            [attr.aria-current]="sectionId() === s.id ? 'page' : null"
-            [routerLink]="['/', slug(), 'settings', s.id]"
-          >
-            <svg [lucideIcon]="s.icon" [size]="14" class="shrink-0"></svg>
-            {{ s.label }}
-          </a>
+    @if (sectionId() === 'hub') {
+      <app-page-header title="Settings" />
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-10">
+        @for (g of groups(); track g.title) {
+          <section class="pt-5" [attr.aria-label]="g.title">
+            <h2 class="text-faint mb-2 px-2 font-mono text-[10px] tracking-wide">{{ g.title }}</h2>
+            <div class="bg-card border-border divide-border divide-y border">
+              @for (s of g.sections; track s.id) {
+                <a class="text-foreground flex min-h-11 items-center gap-3 px-3 text-[14px]" [routerLink]="['/', slug(), 'settings', s.id]">
+                  <svg [lucideIcon]="s.icon" [size]="16" class="text-muted-foreground"></svg>
+                  <span class="min-w-0 flex-1">{{ s.label }}</span>
+                  <svg [lucideIcon]="backIcon" [size]="14" class="text-faint rotate-180"></svg>
+                </a>
+              }
+            </div>
+          </section>
         }
-      }
-    </nav>
-
+      </div>
+    } @else {
+    <div class="flex min-h-11 items-center gap-2 px-4 md:hidden">
+      <a class="text-muted-foreground inline-flex min-h-11 items-center gap-1 text-[13px]" [routerLink]="['/', slug(), 'settings', 'hub']">
+        <svg [lucideIcon]="backIcon" [size]="16"></svg> Settings
+      </a>
+      <span class="text-faint">/</span><span class="text-foreground text-[14px]">{{ current()?.label }}</span>
+    </div>
+    <div class="hidden md:block"><app-page-header [title]="current()?.label ?? 'Settings'" /></div>
     @if (sectionId() === 'integrations') {
       <!-- master / detail: owns the whole content area -->
       <app-integrations-section class="min-h-0 flex-1" />
@@ -155,6 +161,7 @@ const WIDE = new Set([
         </div>
       </div>
     }
+    }
   `,
 })
 export class SettingsPage {
@@ -168,6 +175,7 @@ export class SettingsPage {
 
   protected readonly groups = computed(() => settingsGroupsFor(this.store.isGuest()));
   protected readonly warn = LucideTriangleAlert;
+  protected readonly backIcon = LucideChevronLeft;
   protected readonly slug = computed(() => this.store.slug() ?? this.workspaceSlug() ?? '');
   protected readonly sectionId = computed(() => resolveSettingsSection(this.section()));
   protected readonly current = computed(() => SETTINGS_SECTIONS.find((s) => s.id === this.sectionId()));

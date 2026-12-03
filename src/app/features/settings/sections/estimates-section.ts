@@ -52,7 +52,7 @@ import { SECTION_KIT } from './section-kit';
                 <span class="bg-primary size-2"></span>
               }
             </span>
-            <span class="flex w-[110px] shrink-0 flex-col gap-0.5 sm:w-[150px]">
+            <span class="flex w-[92px] shrink-0 flex-col gap-0.5 sm:w-[150px]">
               <span class="text-foreground text-[13.5px] leading-[normal]">{{ d.label }}</span>
               <span class="text-faint font-mono text-[10.5px] leading-[normal]">{{ d.sub }}</span>
             </span>
@@ -60,7 +60,7 @@ import { SECTION_KIT } from './section-kit';
               @if (d.options.length) {
                 @for (o of d.options; track o.value) {
                   <span
-                    class="border-border flex min-w-[30px] items-start justify-center border px-1 py-[3px] font-mono text-[11.5px] leading-[normal]"
+                    class="border-border flex min-w-[24px] items-start justify-center border px-1 py-[3px] font-mono text-[11px] leading-[normal] sm:min-w-[30px] sm:text-[11.5px]"
                     [class]="scale() === d.id ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
                     >{{ o.label }}</span
                   >

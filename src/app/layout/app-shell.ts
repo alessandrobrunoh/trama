@@ -17,6 +17,7 @@ import { UiStore } from '../core/stores/ui.store';
 import { CommandPalette } from './command-palette';
 import { CreateDialog } from '../features/create/create-dialog';
 import { SearchDialog } from '../features/command/search-dialog';
+import { LogTimeDialog } from '../features/timer/log-time-dialog';
 import { ConfirmDialog } from './confirm-dialog';
 import { AppSidebar } from './sidebar';
 import { ShortcutsDialog } from './shortcuts-dialog';
@@ -52,6 +53,7 @@ import { TramaLoader } from '../shared/trama-loader';
     ConfirmDialog,
     CreateDialog,
     SearchDialog,
+    LogTimeDialog,
     MobileNav,
     MobileHeader,
     PullToRefresh,
@@ -111,6 +113,7 @@ import { TramaLoader } from '../shared/trama-loader';
       <app-sidebar-customize-dialog />
       <app-create-dialog />
       <app-search-dialog />
+      <app-log-time-dialog />
       <app-confirm-dialog />
     }
 

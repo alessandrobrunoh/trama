@@ -36,13 +36,38 @@ import { isOverdue, projectStatusOptions } from './project-model';
     <hlm-dialog [state]="open() ? 'open' : 'closed'" (closed)="open.set(false)">
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="max-h-[92svh] gap-0 overflow-y-auto p-0 sm:max-w-[520px]"
+        data-variant="fullscreen"
+        class="max-h-[92svh] max-md:h-[100dvh] max-md:max-h-[100dvh] w-full gap-0 overflow-y-auto rounded-t-xl max-md:rounded-none p-0 pb-[env(safe-area-inset-bottom)] data-[variant=fullscreen]:top-auto data-[variant=fullscreen]:bottom-0 data-[variant=fullscreen]:translate-y-0 data-[variant=fullscreen]:rounded-b-none sm:max-w-[520px] sm:rounded-none sm:pb-0"
         [showCloseButton]="false"
       >
-        <v3-dialog-head kicker="PROJECT" (dismiss)="open.set(false)">
-          <h2 hlmDialogTitle>Project settings</h2>
+        <v3-dialog-head [kicker]="project().key + ' · SETTINGS'" (dismiss)="open.set(false)">
+          <h2 hlmDialogTitle>Edit project</h2>
         </v3-dialog-head>
         <p hlmDialogDescription class="sr-only">Status, priority, labels, repository, dates and releases of the project.</p>
+
+        <div class="flex flex-col gap-3 px-4 pt-4">
+          <label class="flex flex-col gap-1.5">
+            <span class="font-mono text-[10px] tracking-wide text-faint uppercase">Name</span>
+            <input
+              hlmInput
+              class="h-10"
+              [value]="project().name"
+              [disabled]="!canManage()"
+              aria-label="Project name"
+              (change)="update({ name: $any($event.target).value.trim() })"
+            />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-mono text-[10px] tracking-wide text-faint uppercase">Description</span>
+            <textarea
+              class="border-border bg-background min-h-[72px] w-full resize-y border px-3 py-2 text-sm leading-5 text-foreground outline-none focus-visible:border-border-strong"
+              [value]="project().description ?? ''"
+              [disabled]="!canManage()"
+              aria-label="Project description"
+              (change)="update({ description: $any($event.target).value.trim() || null })"
+            ></textarea>
+          </label>
+        </div>
 
         <div id="project-properties" class="flex flex-col gap-0.5 px-3 py-4 text-[13px]">
           <app-property-row label="Status">

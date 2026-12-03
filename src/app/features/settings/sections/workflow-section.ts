@@ -2,6 +2,7 @@ import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray, type CdkDragDrop 
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
+  LucideCheck,
   LucideDynamicIcon,
   LucideEllipsis,
   LucideGripVertical,
@@ -32,6 +33,7 @@ import { TramaStore } from '../../../core/stores/trama.store';
 import { UiStore } from '../../../core/stores/ui.store';
 import { AppSelect, type Option } from '../../../shared/app-select';
 import { isLucideName, STATUS_LUCIDE } from '../../../shared/lucide-names';
+import { RecentColors } from '../../../shared/recent-colors';
 import { V3_FIELD, V3DialogFoot, V3DialogHead } from '../../../shared/v3';
 import { SECTION_KIT, type SegmentedOption } from './section-kit';
 
@@ -147,10 +149,9 @@ type Dialog =
                   <svg [lucideIcon]="iconFor(entry.icon)" [size]="15"></svg>
                 }
               </span>
-              <span class="text-foreground w-[132px] shrink-0 truncate text-[13px] leading-[normal] sm:w-[180px]">{{ entry.name }}</span>
+              <span class="text-foreground min-w-0 flex-1 truncate text-[13px] leading-[normal] sm:flex-none sm:w-[180px]">{{ entry.name }}</span>
               <span class="text-muted-foreground hidden min-w-0 flex-1 truncate text-[12.5px] leading-[normal] sm:block">{{ hint(entry) }}</span>
-              <span class="flex-1 sm:hidden"></span>
-              <span class="text-faint shrink-0 font-mono text-[10.5px] leading-[normal]">{{ usage(entry) }} {{ subjectNoun() }}</span>
+              <span class="text-faint shrink-0 font-mono text-[10px] leading-[normal] sm:text-[10.5px]">{{ usage(entry) }} {{ subjectNoun() }}</span>
               @if (canManage()) {
                 <button
                   type="button"
@@ -259,9 +260,30 @@ type Dialog =
         <div class="flex flex-col gap-1.5">
           <label class="text-faint font-mono text-[10.5px] leading-[14px]" for="status-color">COLOR</label>
           <div class="flex items-center gap-2">
-            <input id="status-color" type="color" class="border-border size-[34px] shrink-0 cursor-pointer border bg-transparent p-1" [value]="colorValue()" (input)="formColor.set($any($event.target).value)" />
+            <input id="status-color" type="color" class="border-border size-11 shrink-0 cursor-pointer border bg-transparent p-1" [value]="colorValue()" (input)="formColor.set($any($event.target).value)" />
             <input [class]="fieldClass + ' font-mono'" [value]="formColor()" maxlength="7" (input)="formColor.set($any($event.target).value)" aria-label="Hex color" />
           </div>
+          @if (recentColors.colors().length) {
+            <div class="flex flex-col gap-1.5">
+              <span class="text-faint font-mono text-[10px] leading-[14px]">RECENT COLORS</span>
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Recent colors">
+                @for (c of recentColors.colors(); track c) {
+                  <button
+                    type="button"
+                    class="border-border flex size-8 items-center justify-center border focus-visible:ring-2 focus-visible:ring-ring"
+                    [style.background]="c"
+                    [attr.aria-label]="'Use recent color ' + c"
+                    [attr.aria-pressed]="formColor().toLowerCase() === c"
+                    (click)="formColor.set(c)"
+                  >
+                    @if (formColor().toLowerCase() === c) {
+                      <svg [lucideIcon]="checkIcon" [size]="14" [strokeWidth]="3" class="text-white"></svg>
+                    }
+                  </button>
+                }
+              </div>
+            </div>
+          }
           @if (colorError()) {
             <span class="text-red font-mono text-[10.5px]">Color must be #rrggbb.</span>
           }
@@ -273,6 +295,7 @@ type Dialog =
 export class WorkflowSection {
   private readonly store = inject(TramaStore);
   private readonly ui = inject(UiStore);
+  protected readonly recentColors = inject(RecentColors);
 
   /** Project health went away with project updates: only task and project statuses are configurable. */
   protected readonly subjects = STATUS_SUBJECTS.filter((s) => s === 'issue' || s === 'project');
@@ -284,6 +307,7 @@ export class WorkflowSection {
   protected readonly labels = STATUS_SUBJECT_LABEL;
   protected readonly nameMax = STATUS_NAME_MAX;
   protected readonly iconChoices = [...STATUS_LUCIDE.keys()];
+  protected readonly checkIcon = LucideCheck;
   protected readonly plus = LucidePlus;
   protected readonly ellipsis = LucideEllipsis;
   protected readonly pencil = LucidePencil;
@@ -456,7 +480,10 @@ export class WorkflowSection {
         ? await this.store.updateStatus(this.current(), dialog.entry.id, input)
         : await this.store.createStatus(this.current(), { ...input, type: this.formType() });
     this.busy.set(false);
-    if (ok) this.dlg.set(null);
+    if (ok) {
+      this.recentColors.remember(input.color);
+      this.dlg.set(null);
+    }
   }
 
 }

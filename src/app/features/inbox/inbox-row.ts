@@ -12,7 +12,7 @@ import type { InboxEntry } from './inbox-model';
   imports: [LucideDynamicIcon, AgoPipe],
   host: {
     class:
-      'border-border flex cursor-default items-start gap-3 border-b px-4 py-3 outline-none select-none',
+      'border-border flex min-h-14 cursor-default items-start gap-3 border-b px-4 py-3 outline-none select-none',
     role: 'option',
     '[attr.aria-selected]': 'focused()',
     '[attr.data-row-id]': 'entry().id',
@@ -49,9 +49,11 @@ import type { InboxEntry } from './inbox-model';
       >
       <span class="text-faint truncate text-[12px] leading-[15px]">{{ subline() }}</span>
     </div>
-    <time class="text-faint shrink-0 font-mono text-[10.5px] leading-[17px]" [attr.datetime]="e.at">{{
-      e.at | ago
-    }}</time>
+    <time
+      class="text-faint shrink-0 font-mono text-[10.5px] leading-[17px]"
+      [attr.datetime]="e.at"
+      >{{ e.at | ago }}</time
+    >
   `,
 })
 export class InboxRow {
@@ -66,7 +68,9 @@ export class InboxRow {
   readonly open = output<void>();
 
   /** Unread updates and open items that wait on you get the red mark and the bright title. */
-  protected readonly marked = computed(() => this.entry().unread || this.entry().section === 'action');
+  protected readonly marked = computed(
+    () => this.entry().unread || this.entry().section === 'action',
+  );
 
   /** Line two: the task key (unless the title already names it), then the short text. */
   protected readonly subline = computed(() => {
@@ -79,6 +83,7 @@ export class InboxRow {
 
   protected onClick(e: MouseEvent): void {
     this.rowClicked.emit();
-    if (this.openOnClick() && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) this.open.emit();
+    if (this.openOnClick() && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey)
+      this.open.emit();
   }
 }

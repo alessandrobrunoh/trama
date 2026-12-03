@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, booleanAttribute, computed, inject, input } from '@angular/core';
 import { LucideDynamicIcon, LucidePin } from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
@@ -20,6 +20,7 @@ import { FavoritesStore } from '../core/stores/favorites.store';
       variant="ghost"
       size="icon-sm"
       class="size-7"
+      [class.size-11]="large()"
       [class]="active() ? 'text-primary' : 'text-muted-foreground'"
       type="button"
       [attr.aria-pressed]="active()"
@@ -37,6 +38,7 @@ export class PinButton {
 
   readonly type = input.required<FavoriteType>();
   readonly subjectId = input.required<ID>();
+  readonly large = input(false, { transform: booleanAttribute });
 
   protected readonly pin = LucidePin;
   protected readonly active = computed(() => this.favorites.has(this.type(), this.subjectId()));

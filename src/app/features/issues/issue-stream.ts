@@ -15,7 +15,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { TramaStore, type Issue } from '../../core';
+import { TramaStore, Viewport, type Issue } from '../../core';
 import { AiIssueSection } from '../ai-actions/ai-issue-cards';
 import { CommentItem, CommentsLoader } from '../../shared/comments';
 import { IssueSubtasks } from './issue-subtasks';
@@ -42,10 +42,14 @@ import { TaskSectionHead } from './task-section-head';
         <app-ai-issue-section [issue]="issue()" [showActions]="false" />
 
         @if (showSubtasks()) {
-          <app-issue-subtasks [issue]="issue()" />
+          <app-issue-subtasks class="max-md:order-2" [issue]="issue()" />
         }
 
-        <app-task-record [issue]="issue()" />
+        <app-task-record
+          class="max-md:order-1"
+          [issue]="issue()"
+          [presentation]="viewport.isMobile() ? 'compact' : 'inline'"
+        />
 
         @if (parentIssue(); as p) {
           @if (hasSiblings()) {
@@ -53,7 +57,7 @@ import { TaskSectionHead } from './task-section-head';
           }
         }
 
-        <section class="flex min-w-0 flex-col gap-3.5" aria-label="Activity">
+        <section class="flex min-w-0 flex-col gap-3.5 max-md:order-3" aria-label="Activity">
           <app-task-section-head title="Activity" [caption]="activityCaption()" />
           <app-comments-loader [subject]="subject()" />
           @for (c of comments(); track c.id) {
@@ -71,6 +75,7 @@ import { TaskSectionHead } from './task-section-head';
 })
 export class IssueStream {
   protected readonly store = inject(TramaStore);
+  protected readonly viewport = inject(Viewport);
   private readonly children = inject(TaskChildren);
   private readonly injector = inject(Injector);
 
