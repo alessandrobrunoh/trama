@@ -137,7 +137,8 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined 
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
         data-variant="fullscreen"
-        class="max-h-[92svh] gap-0 overflow-y-auto p-0 sm:-top-[8.5svh] sm:w-[620px] sm:max-w-[620px]"
+        class="gap-0 overflow-y-auto p-0 pb-[env(safe-area-inset-bottom)] data-[variant=fullscreen]:top-auto data-[variant=fullscreen]:bottom-0 data-[variant=fullscreen]:translate-y-0 data-[variant=fullscreen]:rounded-b-none sm:-top-[8.5svh] sm:bottom-auto sm:w-[620px] sm:max-w-[620px] sm:rounded-none sm:pb-0"
+        [class]="kind() === 'project' ? 'h-[100dvh] max-h-[100dvh] rounded-none' : 'max-h-[92svh] rounded-t-xl'"
         [showCloseButton]="false"
         (keydown.meta.enter)="submit($event)"
         (keydown.control.enter)="submit($event)"
@@ -366,13 +367,13 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined 
           }
 
           <v3-dialog-foot [hint]="composer() ? anotherHint : ''">
-            <button hlmBtn type="button" variant="outline" class="max-sm:h-10" hlmDialogClose>
+            <button hlmBtn type="button" variant="outline" class="max-sm:min-h-12" hlmDialogClose>
               Cancel <kbd hlmKbd class="h-4 max-sm:hidden">esc</kbd>
             </button>
             <button
               hlmBtn
               type="submit"
-              class="max-sm:h-10"
+              class="max-sm:min-h-12"
               [attr.aria-label]="'Create ' + kindLabel().toLowerCase()"
               [disabled]="busy()"
             >

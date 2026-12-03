@@ -244,7 +244,7 @@ interface PointsRow {
                   <span class="bg-foreground block h-1.5 rounded-r-[3px]" [style.width.%]="(s.ms * 100) / topSeries()"></span>
                 </span>
                 <span class="text-foreground w-16 shrink-0 text-end font-mono text-[11px]">{{ hours(s.ms) }}</span>
-                <span class="text-faint w-[90px] shrink-0 text-end font-mono text-[10.5px]">{{ share(s.ms) }}% of total</span>
+                <span class="text-faint hidden w-[90px] shrink-0 text-end font-mono text-[10.5px] sm:block">{{ share(s.ms) }}% of total</span>
               </div>
             }
           </section>

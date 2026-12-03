@@ -43,7 +43,7 @@ interface KindGroup {
       </div>
     }
 
-    <div class="bg-card border-border overflow-x-auto border">
+    <div class="bg-card border-border hidden overflow-x-auto border md:block">
       <div class="min-w-[520px]">
         <div class="bg-bg-deep flex items-center pl-4">
           <div class="text-faint flex-1 py-2.5 font-mono text-[10.5px]">WHEN</div>
@@ -78,6 +78,31 @@ interface KindGroup {
           }
         }
       </div>
+    </div>
+
+    <div class="bg-card border-border divide-border divide-y border md:hidden">
+      @for (group of groups; track group.title) {
+        <h2 class="bg-bg-deep text-muted-foreground px-3 py-2 font-mono text-[10px]">{{ group.title }}</h2>
+        @for (kind of group.kinds; track kind) {
+          <section class="px-3 py-3" [attr.aria-label]="meta[kind].label">
+            <h3 class="text-foreground text-[13px]">{{ meta[kind].label }}</h3>
+            <p class="text-faint mt-0.5 text-[11.5px]">{{ meta[kind].description }}</p>
+            <div class="mt-2 grid grid-cols-3 gap-2">
+              @for (channel of channels; track channel.id) {
+                <label class="text-muted-foreground flex min-h-11 items-center gap-2 text-[11px]" [class.opacity-40]="unavailable(channel.id)">
+                  <hlm-checkbox
+                    [checked]="store.settings()[kind][channel.id]"
+                    [disabled]="unavailable(channel.id)"
+                    [aria-label]="meta[kind].label + ': ' + channel.label"
+                    (checkedChange)="store.setChannel(kind, channel.id, $event)"
+                  />
+                  {{ channel.label }}
+                </label>
+              }
+            </div>
+          </section>
+        }
+      }
     </div>
 
     <app-settings-block title="Delivery">

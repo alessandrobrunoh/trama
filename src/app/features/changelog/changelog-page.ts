@@ -23,7 +23,7 @@ const INITIAL_RELEASES = 3;
   selector: 'app-changelog-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, RouterLink, LucideDynamicIcon, SiteHero, SiteHeader, SiteFooter],
-  host: { class: 'bg-background text-foreground flex min-h-svh flex-col overflow-x-clip' },
+  host: { class: 'bg-background text-foreground flex min-h-svh flex-col' },
   template: `
     <app-site-header />
 

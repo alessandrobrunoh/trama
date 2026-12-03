@@ -16,7 +16,7 @@ export type ModalKind =
 /** How a sidebar entry is shown: always, only while it has a badge, or not at all. */
 export type SidebarVisibility = 'always' | 'badged' | 'hidden';
 export type SidebarBadgeStyle = 'count' | 'dot';
-export type SidebarSection = 'personal' | 'workspace';
+type SidebarSection = 'personal' | 'workspace';
 
 const SIDEBAR_VISIBILITIES = ['always', 'badged', 'hidden'] as const;
 const SIDEBAR_BADGE_STYLES = ['count', 'dot'] as const;

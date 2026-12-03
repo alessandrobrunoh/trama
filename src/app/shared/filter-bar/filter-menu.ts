@@ -60,11 +60,16 @@ let nextId = 0;
   selector: 'app-filter-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LucideDynamicIcon, OptionLeading],
-  host: { class: 'block w-72 text-[13px]', '(keydown)': 'onKey($event)' },
+  host: {
+    class: 'block text-[13px]',
+    '[class.w-72]': '!wide()',
+    '[class.w-full]': 'wide()',
+    '(keydown)': 'onKey($event)',
+  },
   template: `
     @if (stage() === 'values' && !nested() && def(); as d) {
       <div
-        class="border-border text-faint flex h-8 items-center gap-1.5 border-b px-2 font-mono text-[10.5px] tracking-[0.06em] uppercase"
+        class="border-border text-faint flex h-10 items-center gap-1.5 border-b px-3 font-mono text-[10.5px] tracking-[0.06em] uppercase"
       >
         @if (canGoBack()) {
           <button
@@ -84,7 +89,7 @@ let nextId = 0;
     }
 
     @if (mode() === 'list') {
-      <div class="border-border flex h-[37.5px] items-center gap-2 border-b px-3">
+      <div class="border-border flex h-11 items-center gap-2 border-b px-3">
         <svg [lucideIcon]="searchIcon" [size]="13" class="text-faint shrink-0"></svg>
         <input
           type="text"
@@ -101,7 +106,7 @@ let nextId = 0;
         />
       </div>
       <div
-        class="max-h-72 overflow-y-auto py-1"
+        class="max-h-[min(56dvh,28rem)] overflow-y-auto py-1"
         role="listbox"
         [id]="uid + '-list'"
         [attr.aria-multiselectable]="stage() === 'values'"
@@ -109,7 +114,7 @@ let nextId = 0;
         @for (r of rows(); track r.id; let i = $index) {
           <div
             role="option"
-            class="flex min-h-[34px] cursor-default items-center gap-2.5 px-2.5 select-none"
+            class="flex min-h-11 cursor-default items-center gap-2.5 px-3 select-none"
             [id]="uid + '-' + i"
             [class.bg-selected]="i === active()"
             [attr.aria-selected]="r.kind === 'option' ? r.checked : null"
@@ -224,7 +229,7 @@ let nextId = 0;
 
     <div
       class="border-border text-faint flex items-center gap-3 border-t px-3 py-1.5 font-mono text-[10.5px]"
-      [class.hidden]="nested()"
+      [class.hidden]="nested() || wide()"
       aria-hidden="true"
     >
       <span>↑↓ move</span>
@@ -256,6 +261,8 @@ export class FilterMenu implements OnInit {
    * back to the property list (`back`) instead of closing.
    */
   readonly nested = input(false);
+  /** Fill a mobile filter sheet instead of keeping the desktop popover width. */
+  readonly wide = input(false);
   /** Put the cursor in the search field on open (off when the submenu opened on hover). */
   readonly autofocus = input(true);
 

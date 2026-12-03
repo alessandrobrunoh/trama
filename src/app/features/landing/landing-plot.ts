@@ -50,14 +50,15 @@ const PLOT_W = 1160;
             <span class="text-faint tracking-[1.2px]">TRAMA · THE PLOT</span>
           </div>
           <h2
-            class="font-title text-foreground text-[clamp(36px,3.6vw,52px)] leading-[1.077] tracking-[-0.019em]"
+            class="font-title text-foreground text-[clamp(32px,3.6vw,52px)] leading-[1.077] tracking-[-0.019em]"
           >
             Every project<br />has a plot.
           </h2>
         </div>
         <p class="text-muted-foreground max-w-[380px] text-[16px] leading-[26px]">
-          Trama is Italian for the plot of a play: the thread that holds the story together on stage.
-          Delta does the work. Trama tells it, act by act and scene by scene, until the curtain falls.
+          Trama is Italian for the plot of a play: the thread that holds the story together on
+          stage. Delta does the work. Trama tells it, act by act and scene by scene, until the
+          curtain falls.
         </p>
       </div>
 
@@ -65,13 +66,14 @@ const PLOT_W = 1160;
         <dl class="flex flex-col lg:w-[520px] lg:shrink-0">
           @for (row of terms; track row.term; let first = $first) {
             <div
-              class="border-border flex gap-5 border-b py-4"
+              class="border-border flex min-w-0 gap-3 border-b py-4 sm:gap-5"
               [class.border-t]="first"
             >
-              <dt class="flex w-[130px] shrink-0 flex-col gap-1 sm:w-[170px]">
-                <span class="font-title text-foreground text-[22px] leading-tight tracking-[-0.014em]">{{
-                  row.term
-                }}</span>
+              <dt class="flex w-[112px] shrink-0 flex-col gap-1 sm:w-[170px]">
+                <span
+                  class="font-title text-foreground text-[22px] leading-tight tracking-[-0.014em]"
+                  >{{ row.term }}</span
+                >
                 <span class="text-primary font-mono text-[10.5px]">{{ row.tag }}</span>
               </dt>
               <dd class="text-muted-foreground min-w-0 flex-1 text-[14px] leading-[22px]">
@@ -109,11 +111,11 @@ const PLOT_W = 1160;
               @for (u of updates; track u.date) {
                 <div
                   class="border-border flex gap-3.5 px-3.5 py-[11px]"
-                  [class]="
-                    u.kicker ? 'bg-primary/10 border-l-primary border-l-2' : 'border-b'
-                  "
+                  [class]="u.kicker ? 'bg-primary/10 border-l-primary border-l-2' : 'border-b'"
                 >
-                  <span class="text-faint w-[52px] shrink-0 font-mono text-[11px]">{{ u.date }}</span>
+                  <span class="text-faint w-[52px] shrink-0 font-mono text-[11px]">{{
+                    u.date
+                  }}</span>
                   <span
                     class="flex size-5 shrink-0 items-center justify-center font-mono text-[8.5px] text-[#dce3f7]"
                     [style.background]="u.whoBg"
@@ -141,12 +143,14 @@ const PLOT_W = 1160;
 
       <!-- Scope & risk -->
       <div
-        class="bg-card border-border flex flex-col gap-3.5 border p-5"
+        class="bg-card border-border flex min-w-0 flex-col gap-3.5 border p-3 sm:p-5"
         role="img"
         aria-label="Scope and risk across milestones: three decisions and a scope change, with the release forecast on Dec 12"
       >
         <div class="flex items-center gap-4">
-          <span class="text-foreground font-mono text-[10px]">SCOPE &amp; RISK · ALL MILESTONES</span>
+          <span class="text-foreground font-mono text-[10px]"
+            >SCOPE &amp; RISK · ALL MILESTONES</span
+          >
           <span class="flex-1"></span>
           <span class="text-faint flex items-center gap-1.5 font-mono text-[10.5px]">
             <span class="bg-primary h-0.5 w-3.5"></span>actual

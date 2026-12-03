@@ -5,23 +5,34 @@ import { estimateFraction, estimateTooltip, formatEstimate, formatEstimateLong }
 import { TramaStore } from '../core/stores/trama.store';
 
 /**
- * The estimate glyph on its own: a small ramp (triangle) filled from the left, proportionally to where the
- * value sits on its scale. `fraction` is 0..1 (see `estimateFraction`).
+ * Estimate scale glyph: six pips filled from the left, matching the estimate controls in the Pen screens.
+ * `fraction` is 0..1 (see `estimateFraction`).
  */
 @Component({
   selector: 'app-estimate-glyph',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'relative inline-block shrink-0 align-middle', '[style.width.px]': 'size()', '[style.height.px]': 'size()', 'aria-hidden': 'true' },
+  host: {
+    class: 'inline-flex shrink-0 items-center align-middle',
+    '[style.width.px]': 'size() * 1.65',
+    '[style.height.px]': 'size()',
+    'aria-hidden': 'true',
+  },
   template: `
-    <span class="absolute inset-0 block" style="clip-path: polygon(0 100%, 100% 100%, 100% 0)">
-      <span class="absolute inset-0 bg-current opacity-25"></span>
-      <span class="absolute inset-y-0 left-0 bg-current opacity-90" [style.width.%]="fraction() * 100"></span>
+    <span class="flex h-[70%] w-full items-end gap-px">
+      @for (pip of pips; track pip) {
+        <span
+          class="min-w-0 flex-1 self-stretch"
+          [class]="pip < filled() ? 'bg-current' : 'bg-border-strong'"
+        ></span>
+      }
     </span>
   `,
 })
 export class EstimateGlyph {
   readonly fraction = input(0);
   readonly size = input(13);
+  protected readonly pips = [0, 1, 2, 3, 4, 5];
+  protected readonly filled = computed(() => Math.round(this.fraction() * this.pips.length));
 }
 
 /**

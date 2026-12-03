@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   LucideBox,
@@ -13,7 +13,7 @@ import {
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmContextMenuImports } from '@spartan-ng/helm/context-menu';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
-import { FavoritesStore, TramaStore, UiStore } from '../../core';
+import { FavoritesStore, TramaStore, UiStore, Viewport, statusTypeOf } from '../../core';
 import { ListStateStore } from '../../core/stores/list-state.store';
 import { SharedProjectsStore } from '../../core/stores/shared-projects.store';
 import { TopBarActions } from '../../layout/page-chrome';
@@ -86,12 +86,57 @@ import { SearchInput } from '../../shared/search-input';
       }
     </ng-template>
 
-    <app-page-header title="Projects" [description]="description()" />
+    <app-page-header class="hidden md:block" title="Projects" [description]="description()" />
 
-    <div class="border-border flex min-h-[41.5px] flex-wrap items-center gap-x-2.5 gap-y-2 border-b px-4 py-2.5 sm:px-5">
+    <main class="flex flex-col gap-3 px-4 pt-3 pb-2 md:hidden">
+      <header class="flex items-end gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="font-mono text-[10px] leading-4 text-faint uppercase">
+            {{ store.workspace()?.name }} · {{ total() }} projects
+          </p>
+          <h1 class="font-title text-[24px] leading-7 text-foreground">Projects</h1>
+        </div>
+        @if (canManage()) {
+          <button
+            type="button"
+            class="grid size-11 shrink-0 place-items-center border border-border text-foreground"
+            aria-label="Create project"
+            (click)="create()"
+          >
+            <svg [lucideIcon]="plus" [size]="20" aria-hidden="true"></svg>
+          </button>
+        }
+      </header>
+      <div class="-mx-1 flex min-w-0 items-center gap-2 overflow-x-auto px-1" role="group" aria-label="Project status">
+        @for (tab of mobileStatusTabs(); track tab.id) {
+          <button
+            type="button"
+            class="min-h-9 shrink-0 border px-3 font-mono text-[11px]"
+            [class]="mobileStatus() === tab.id ? 'border-border-strong bg-hover text-foreground' : 'border-border text-muted-foreground'"
+            [attr.aria-pressed]="mobileStatus() === tab.id"
+            (click)="mobileStatus.set(tab.id)"
+          >
+            {{ tab.label }} {{ tab.count }}
+          </button>
+        }
+        <button
+          type="button"
+          class="grid size-9 shrink-0 place-items-center border border-border text-muted-foreground"
+          [attr.aria-label]="mobileSearchOpen() ? 'Close project search' : 'Search projects'"
+          (click)="mobileSearchOpen.set(!mobileSearchOpen())"
+        >
+          <svg [lucideIcon]="mobileSearchOpen() ? xIcon : searchIcon" [size]="15" aria-hidden="true"></svg>
+        </button>
+      </div>
+      @if (mobileSearchOpen()) {
+        <app-search-input noun="projects" [(value)]="search" />
+      }
+    </main>
+
+    <div class="border-border flex min-h-[41.5px] flex-wrap items-center gap-x-2.5 gap-y-2 border-b px-3 py-2.5 sm:px-5 max-md:hidden">
       <app-search-input noun="projects" [(value)]="search" />
       <div
-        class="scrollbar-none scroll-fade-x flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto max-sm:basis-full"
+        class="scrollbar-none scroll-fade-x flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto overscroll-x-contain py-1 max-sm:basis-full"
       >
         <app-picker
           variant="chip"
@@ -161,7 +206,7 @@ import { SearchInput } from '../../shared/search-input';
       <div class="min-h-0 flex-1 overflow-y-auto pb-4" role="list">
         @for (g of groups(); track g.id) {
           <section [attr.aria-label]="g.label">
-            <h2 class="bg-card border-border flex h-[30.5px] items-center gap-2.5 border-b px-4 font-normal">
+            <h2 class="bg-card border-border flex h-[30.5px] items-center gap-2.5 border-b px-4 font-normal max-md:hidden">
               <span class="size-2 shrink-0" [style.background]="g.color" aria-hidden="true"></span>
               <span class="text-foreground font-mono text-[11.5px] leading-[14px]">{{ g.label }}</span>
               <span class="text-faint font-mono text-[11px] leading-[14px] tabular-nums">{{ g.rows.length }}</span>
@@ -177,6 +222,32 @@ import { SearchInput } from '../../shared/search-input';
                 class="border-border focus-visible:ring-ring flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 outline-none focus-visible:ring-1 focus-visible:ring-inset md:min-h-[39.5px] md:flex-nowrap md:py-0"
                 [class]="ui.focusedRowId() === p.id ? 'bg-selected' : 'hover:bg-hover'"
               >
+                @if (viewport.isMobile()) {
+                  <span class="flex min-w-0 flex-1 flex-col gap-2 py-0.5">
+                    <span class="flex min-w-0 items-center gap-2">
+                      <app-project-glyph [project]="p" [size]="12" />
+                      <span class="min-w-0 flex-1 truncate text-[15px] font-medium leading-5 text-foreground">{{ p.name }}</span>
+                      <span
+                        class="size-1.5 shrink-0 rounded-full"
+                        [class]="row.health === 'at_risk' || row.health === 'off_track' ? 'bg-yellow' : row.health === 'on_track' ? 'bg-green' : 'bg-faint'"
+                        aria-hidden="true"
+                      ></span>
+                      <span class="shrink-0 font-mono text-[9px] text-muted-foreground">{{ row.healthLabel }}</span>
+                    </span>
+                    <span class="h-[3px] w-full bg-border" aria-hidden="true">
+                      <span class="block h-full bg-foreground" [style.width.%]="row.percent"></span>
+                    </span>
+                    <span class="flex min-w-0 items-center gap-2 font-mono text-[9.5px] leading-4 text-faint">
+                      <span class="min-w-0 flex-1 truncate">{{ row.taskCount }} tasks{{ p.summary ? ' · ' + p.summary : '' }}</span>
+                      @if (p.targetDate) {
+                        <span class="shrink-0">{{ p.targetDate | fullDate }}</span>
+                      }
+                      @if (p.leadId) {
+                        <app-actor-avatar [actor]="{ type: 'user', id: p.leadId }" [size]="18" />
+                      }
+                    </span>
+                  </span>
+                } @else {
                 <v3-priority class="w-[84px] shrink-0 max-md:w-auto" [priority]="p.priority" />
                 <span class="text-faint w-14 shrink-0 font-mono text-[11px] leading-[14px] max-sm:hidden">{{ p.key }}</span>
                 <span class="flex min-w-0 flex-1 items-center gap-2.5">
@@ -218,6 +289,7 @@ import { SearchInput } from '../../shared/search-input';
                     {{ p.targetDate ? (p.targetDate | fullDate) : '—' }}
                   </span>
                 </span>
+                }
               </a>
             }
           </section>
@@ -272,6 +344,26 @@ export class ProjectListPage {
   protected readonly pinIcon = LucidePin;
   protected readonly unpinIcon = LucidePinOff;
   protected readonly pins = inject(FavoritesStore);
+  protected readonly viewport = inject(Viewport);
+  protected readonly mobileStatus = signal<'active' | 'paused' | 'done'>('active');
+  protected readonly mobileSearchOpen = signal(false);
+  protected readonly mobileStatusTabs = computed(() => {
+    const entries = this.store.settings().statuses.project;
+    const classify = (status: string) => {
+      const type = statusTypeOf(entries, status) ?? status;
+      return type === 'paused'
+        ? 'paused'
+        : type === 'completed' || type === 'canceled'
+          ? 'done'
+          : 'active';
+    };
+    const projects = this.store.projects();
+    return [
+      { id: 'active' as const, label: 'Active', count: projects.filter((p) => classify(p.status) === 'active').length },
+      { id: 'paused' as const, label: 'Paused', count: projects.filter((p) => classify(p.status) === 'paused').length },
+      { id: 'done' as const, label: 'Done', count: projects.filter((p) => classify(p.status) === 'done').length },
+    ];
+  });
   protected get statuses() {
     return projectStatusOptions(this.store.settings().statuses.project);
   }
@@ -327,27 +419,38 @@ export class ProjectListPage {
     const statuses = new Set(this.statusFilter());
     const labels = this.labelFilter();
     const users = this.store.userById();
+    const projectStatuses = this.store.settings().statuses.project;
     return this.store
       .projects()
       .filter((p) => {
         if (statuses.size && !statuses.has(p.status)) return false;
+        if (this.viewport.isMobile()) {
+          const type = statusTypeOf(projectStatuses, p.status) ?? p.status;
+          const view = this.mobileStatus();
+          if (view === 'active' && ['paused', 'completed', 'canceled'].includes(type)) return false;
+          if (view === 'paused' && type !== 'paused') return false;
+          if (view === 'done' && type !== 'completed' && type !== 'canceled') return false;
+        }
         if (labels.length && !labels.some((id) => p.labels.includes(id))) return false;
         return !q || `${p.name} ${p.summary ?? ''} ${p.repository ?? ''}`.toLowerCase().includes(q);
       })
       .slice()
       .sort((a, b) => {
-        const entries = this.store.settings().statuses.project;
-        return (
-          Number(isClosed(a, entries)) - Number(isClosed(b, entries)) || a.name.localeCompare(b.name)
-        );
+        return Number(isClosed(a, projectStatuses)) - Number(isClosed(b, projectStatuses)) || a.name.localeCompare(b.name);
       })
       .map((project) => {
         const issues = this.store.issuesByProject().get(project.id) ?? [];
+        const stats = milestoneStats(issues, usesPoints(issues, this.store.estimateScale()));
+        const overdue = isOverdue(project);
+        const health = project.health ?? (overdue ? 'at_risk' : project.targetDate ? 'on_track' : null);
         return {
           project,
           lead: project.leadId ? users.get(project.leadId)?.name : undefined,
-          overdue: isOverdue(project),
-          percent: milestoneStats(issues, usesPoints(issues, this.store.estimateScale())).percent,
+          overdue,
+          percent: stats.percent,
+          taskCount: issues.length,
+          health,
+          healthLabel: health === 'at_risk' ? 'at risk' : health === 'off_track' ? 'off track' : health === 'on_track' ? 'on track' : 'no target',
         };
       });
   });

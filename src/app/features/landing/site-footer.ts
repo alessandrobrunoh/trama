@@ -10,7 +10,7 @@ import { TramaLogo } from '../../shared/trama-logo';
   host: { class: 'bg-background border-border block border-t leading-normal' },
   template: `
     <div
-      class="mx-auto flex w-full max-w-[1440px] flex-col gap-14 px-5 pt-16 pb-10 md:px-10 xl:px-[120px]"
+      class="mx-auto flex w-full max-w-[1440px] flex-col gap-14 px-4 pt-12 pb-8 sm:px-5 sm:pt-16 sm:pb-10 md:px-10 xl:px-[120px]"
     >
       <div class="flex flex-col justify-between gap-10 md:flex-row">
         <div class="flex flex-col gap-3.5">

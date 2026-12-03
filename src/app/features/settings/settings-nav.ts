@@ -77,7 +77,7 @@ const GUEST_SECTIONS: ReadonlySet<string> = new Set([
 
 /** Whether a guest may open this settings section. */
 export function guestMayOpenSettings(sectionId: string): boolean {
-  return GUEST_SECTIONS.has(sectionId);
+  return sectionId === 'hub' || GUEST_SECTIONS.has(sectionId);
 }
 
 /** The settings sidebar for a guest (only the sections they have) or for everyone else (all of them). */

@@ -14,6 +14,7 @@ import {
   untracked,
 } from '@angular/core';
 import { format } from 'date-fns';
+import { RouterLink } from '@angular/router';
 import {
   LucideDynamicIcon,
   LucideFileText,
@@ -51,17 +52,38 @@ const REPORT_MAX = 420;
 @Component({
   selector: 'app-task-record',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HlmButton, Kbd, LucideDynamicIcon, AgoPipe, TaskSectionHead],
+  imports: [HlmButton, Kbd, LucideDynamicIcon, AgoPipe, TaskSectionHead, RouterLink],
   host: { class: 'flex w-full min-w-0 flex-col gap-3' },
   template: `
     @let i = issue();
-    <app-task-section-head title="Delta thread" [caption]="caption()">
-      @if (linked(); as who) {
-        <span class="text-faint font-mono text-[10.5px] leading-[14px] whitespace-nowrap">{{ who }}</span>
+    @if (presentation() === 'compact' && i.threadUrl) {
+      <section class="border-border flex min-w-0 flex-col gap-2 border-l-2 border-l-delta-line bg-card px-3.5 py-3" aria-label="Delta thread">
+        <div class="flex items-center gap-2">
+          <span class="text-delta font-mono text-[10px] leading-[13px]">DELTA THREAD · 1 OF 1</span>
+          <span class="flex-1"></span>
+          <span class="text-faint font-mono text-[10px] leading-[13px]">{{ sync() ? sync() : 'read-only' }}</span>
+        </div>
+        <a [routerLink]="threadRoute()" class="group flex min-w-0 flex-col gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span class="font-title text-foreground text-[17px] leading-5">{{ i.title }}</span>
+          @if (report(); as r) {
+            <span class="text-muted-foreground line-clamp-2 text-[12px] leading-[18px]">{{ r.text }}</span>
+          }
+          <span class="text-faint font-mono text-[10px] leading-[13px]">
+            {{ id() }}@if (size()) { · {{ size() }} }@if (requests().length) { · {{ requests().length }} PR{{ requests().length === 1 ? '' : 's' }} }
+          </span>
+          <span class="text-delta font-mono text-[10.5px] leading-[14px] group-hover:underline">View record →</span>
+        </a>
+      </section>
+    } @else {
+      @if (presentation() !== 'page') {
+        <app-task-section-head title="Delta thread" [caption]="caption()">
+          @if (linked(); as who) {
+            <span class="text-faint font-mono text-[10.5px] leading-[14px] whitespace-nowrap">{{ who }}</span>
+          }
+        </app-task-section-head>
       }
-    </app-task-section-head>
 
-    @if (i.threadUrl; as url) {
+      @if (i.threadUrl; as url) {
       <article class="bg-card border-border flex flex-col border" aria-label="Delta thread record">
         <div class="border-border flex flex-col gap-2.5 border-b px-[18px] py-4">
           <div class="flex items-center gap-2">
@@ -81,14 +103,16 @@ const REPORT_MAX = 420;
               <span class="text-faint">{{ s }}</span>
             }
           </div>
-          <div class="flex flex-wrap items-start gap-2">
-            <a hlmBtn variant="outline" [href]="url" target="_blank" rel="noopener noreferrer"
-              >Open in Delta ↗ <app-kbd keys="o"
-            /></a>
-            <button hlmBtn variant="outline" type="button" (click)="copyLink(url)">
-              Copy share link <app-kbd keys="shift+l" />
-            </button>
-          </div>
+          @if (presentation() !== 'page') {
+            <div class="flex flex-wrap items-start gap-2">
+              <a hlmBtn variant="outline" [href]="url" target="_blank" rel="noopener noreferrer"
+                >Open in Delta ↗ <app-kbd keys="o"
+              /></a>
+              <button hlmBtn variant="outline" type="button" (click)="copyLink(url)">
+                Copy share link <app-kbd keys="shift+l" />
+              </button>
+            </div>
+          }
         </div>
 
         @if (report(); as r) {
@@ -187,6 +211,7 @@ const REPORT_MAX = 420;
           </button>
         </div>
       </article>
+      }
     }
   `,
 })
@@ -196,8 +221,10 @@ export class TaskRecord {
   private readonly clipboard = inject(Clipboard);
 
   readonly issue = input.required<Issue>();
+  readonly presentation = input<'inline' | 'compact' | 'page'>('inline');
 
   protected readonly prIcon = LucideGitPullRequest;
+  protected readonly threadRoute = computed(() => ['/', this.store.slug() ?? '', 'tasks', this.issue().key, 'thread']);
 
   /** The record `trama sync` keeps for the task; null while it loads, when never synced or without a thread. */
   private readonly loaded = signal<ThreadRecord | null>(null);

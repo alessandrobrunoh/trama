@@ -63,7 +63,7 @@ const COMMAND = '/trama TRM-128';
     SiteHeader,
     SiteWeave,
   ],
-  host: { class: 'bg-background text-foreground block min-h-svh overflow-x-clip leading-normal' },
+  host: { class: 'bg-background text-foreground block min-h-svh leading-normal' },
   template: `
     <app-site-header />
 
@@ -77,7 +77,7 @@ const COMMAND = '/trama TRM-128';
             <a
               routerLink="/"
               fragment="delta"
-              class="bg-card border-border hover:bg-hover flex max-w-full items-center gap-2.5 border py-[5px] pr-2.5 pl-1.5 transition-colors"
+              class="bg-card border-border hover:bg-hover flex w-fit max-w-full min-w-0 items-center gap-2.5 border py-[5px] pr-2.5 pl-1.5 transition-colors"
             >
               <span
                 class="bg-primary/20 text-primary px-1.5 py-px font-mono text-[10.5px] tracking-[1px]"
@@ -114,7 +114,7 @@ const COMMAND = '/trama TRM-128';
               </a>
               <button
                 type="button"
-                class="bg-card border-border hover:bg-hover flex items-center gap-3 border py-[11px] pr-3 pl-4 font-mono text-[14px] leading-normal whitespace-nowrap transition-colors"
+                class="bg-card border-border hover:bg-hover flex max-w-full items-center gap-3 border py-[11px] pr-3 pl-4 font-mono text-[14px] leading-normal whitespace-nowrap transition-colors"
                 aria-label="Copy the /trama command"
                 (click)="copyCommand()"
               >
@@ -235,7 +235,9 @@ const COMMAND = '/trama TRM-128';
           </div>
           <div class="grid gap-y-10 md:grid-cols-3">
             @for (step of steps; track step.n) {
-              <article class="border-border flex flex-col items-start gap-3.5 border-t pt-7 pr-8">
+              <article
+                class="border-border flex min-w-0 flex-col items-start gap-3.5 border-t pt-7 pr-2 sm:pr-8"
+              >
                 <div class="flex items-center gap-3">
                   <span class="size-2" [class]="step.tick"></span>
                   <span class="text-faint font-mono text-[12px]">{{ step.n }}</span>

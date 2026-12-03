@@ -11,7 +11,7 @@ import { RoadmapBoard } from './roadmap-board';
   selector: 'app-roadmap-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucideDynamicIcon, SiteHero, SiteHeader, SiteFooter, RoadmapBoard],
-  host: { class: 'bg-background text-foreground flex min-h-svh flex-col overflow-x-clip' },
+  host: { class: 'bg-background text-foreground flex min-h-svh flex-col' },
   template: `
     <app-site-header />
 
@@ -32,10 +32,7 @@ import { RoadmapBoard } from './roadmap-board';
       <!-- The saved public view is the source of truth; the board stays read-only here. -->
       <app-roadmap-board [class]="wrap" class="pt-12" />
 
-      <section
-        [class]="wrap"
-        class="flex flex-col gap-10 py-16 sm:py-24 lg:flex-row lg:gap-20"
-      >
+      <section [class]="wrap" class="flex flex-col gap-10 py-16 sm:py-24 lg:flex-row lg:gap-20">
         <div class="flex flex-col gap-4 lg:w-[440px] lg:shrink-0">
           <h2
             class="font-title text-foreground text-[32px] leading-[1.1] tracking-[-0.6px] sm:text-[40px] sm:leading-[44px]"

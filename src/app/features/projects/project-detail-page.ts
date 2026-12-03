@@ -124,8 +124,8 @@ const TONE_COLOR: Record<BurnTone, string> = {
       <app-project-settings-dialog [project]="p" [(open)]="settingsOpen" />
 
       <header class="flex flex-col gap-4 px-4 pt-6 sm:px-10">
-        <div class="flex items-end gap-5">
-          <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div class="flex flex-col items-start gap-3 sm:flex-row sm:items-end sm:gap-5">
+          <div class="flex w-full min-w-0 flex-1 flex-col gap-1.5 sm:w-auto">
             <div class="flex min-w-0 items-center gap-2 font-mono text-[10.5px] leading-[normal] uppercase">
               <app-project-glyph-picker class="-mx-2.5 -my-[11px]" [project]="p" [canEdit]="canManage()" [size]="12" />
               <span class="text-faint">Project ·</span>
@@ -147,7 +147,7 @@ const TONE_COLOR: Record<BurnTone, string> = {
             <app-inline-text
               class="-mx-1.5 -my-1 min-w-0"
               label="project name"
-              textClass="font-title text-foreground text-[36px] leading-[normal] tracking-[-0.5px]"
+              textClass="font-title text-foreground text-[clamp(28px,8vw,36px)] leading-[normal] tracking-[-0.5px]"
               [value]="p.name"
               [canEdit]="canManage()"
               (save)="update({ name: $event })"
@@ -173,12 +173,12 @@ const TONE_COLOR: Record<BurnTone, string> = {
           }
         </div>
 
-        <div class="border-border -mb-px flex gap-[22px] border-b" role="tablist" aria-label="Project sections">
+        <div class="border-border -mb-px flex gap-5 overflow-x-auto overscroll-x-contain border-b scrollbar-none" role="tablist" aria-label="Project sections">
           @for (t of tabs; track t; let i = $index) {
             <button
               type="button"
               role="tab"
-              class="-mb-px flex flex-none items-start gap-1.5 border-b-2 pb-2 text-[13px] leading-4 whitespace-nowrap outline-none focus-visible:underline"
+              class="-mb-px flex min-h-11 flex-none items-start gap-1.5 border-b-2 py-3 text-[13px] leading-4 whitespace-nowrap outline-none focus-visible:underline sm:min-h-0 sm:pb-2 sm:pt-0"
               [class]="current() === t ? 'border-red text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent'"
               [attr.aria-selected]="current() === t"
               [title]="tabLabel[t] + ' (' + (i + 1) + ')'"

@@ -29,6 +29,7 @@ import { EmptyState } from '../../../shared/empty-state';
 import { LabelCatalog, describeUsage, type LabelUsage } from '../../../shared/label-catalog';
 import { LabelChip } from '../../../shared/label-chip';
 import { Picker, type PickOption } from '../../../shared/picker';
+import { RecentColors } from '../../../shared/recent-colors';
 import { V3_FIELD, V3DialogFoot, V3DialogHead } from '../../../shared/v3';
 import { SECTION_KIT, type SegmentedOption } from './section-kit';
 
@@ -254,7 +255,7 @@ const impactText = (u: LabelUsage): string => describeUsage(u, 'nothing yet').re
                   <div class="flex items-center gap-2">
                     <input
                       type="color"
-                      class="border-border h-[34px] w-10 shrink-0 cursor-pointer border bg-transparent p-0.5"
+                      class="border-border size-11 shrink-0 cursor-pointer border bg-transparent p-1"
                       aria-label="Pick any color"
                       [value]="colorValid() ? formColor() : '#64748b'"
                       (input)="formColor.set($any($event.target).value)"
@@ -268,6 +269,27 @@ const impactText = (u: LabelUsage): string => describeUsage(u, 'nothing yet').re
                       (input)="formColor.set($any($event.target).value)"
                     />
                   </div>
+                  @if (recentColors.colors().length) {
+                    <div class="flex flex-col gap-1.5">
+                      <span class="text-faint font-mono text-[10px] leading-[14px]">RECENT COLORS</span>
+                      <div class="flex flex-wrap gap-2" role="group" aria-label="Recent colors">
+                        @for (c of recentColors.colors(); track c) {
+                          <button
+                            type="button"
+                            class="border-border flex size-8 items-center justify-center border focus-visible:ring-2 focus-visible:ring-ring"
+                            [style.background]="c"
+                            [attr.aria-label]="'Use recent color ' + c"
+                            [attr.aria-pressed]="formColor().toLowerCase() === c"
+                            (click)="formColor.set(c)"
+                          >
+                            @if (formColor().toLowerCase() === c) {
+                              <svg [lucideIcon]="checkIcon" [size]="14" [strokeWidth]="3" class="text-white"></svg>
+                            }
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
                 </div>
                 <div class="border-border flex items-center gap-2 border px-3 py-2">
                   <span class="text-faint font-mono text-[10.5px]">PREVIEW</span>
@@ -359,6 +381,7 @@ export class LabelsSection {
   protected readonly store = inject(TramaStore);
   protected readonly catalog = inject(LabelCatalog);
   private readonly notify = inject(Notifier);
+  protected readonly recentColors = inject(RecentColors);
 
   protected readonly savingRule = signal(false);
   protected readonly requireLabel = computed(() => this.store.settings().requireLabel === true);
@@ -504,6 +527,7 @@ export class LabelsSection {
     }
     this.busy.set(false);
     if (!ok) return;
+    this.recentColors.remember(color);
     this.closeDialog();
     this.notify.success(cur ? 'Label updated' : 'Label created');
   }

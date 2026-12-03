@@ -35,7 +35,7 @@ export interface BarRow {
       <ul class="border-border flex flex-col border-t" [attr.aria-label]="ariaLabel()">
         @for (row of rows(); track row.key ?? row.label) {
           <li
-            class="border-border hover:bg-secondary focus-within:bg-secondary grid min-h-[34px] grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3rem] items-center gap-3 border-b px-1 py-1.5 text-[12.5px] transition-colors"
+            class="border-border hover:bg-secondary focus-within:bg-secondary grid min-h-[34px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_3rem] items-center gap-2 border-b px-1 py-1.5 text-[12.5px] transition-colors sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_3rem] sm:gap-3"
             [hlmTooltip]="row.detail ?? row.label + ': ' + (row.valueLabel ?? row.value)"
             position="top"
             tabindex="0"
@@ -65,12 +65,18 @@ export interface BarRow {
                 [style.background]="row.color ?? defaultColor()"
               ></span>
             </span>
-            <span class="text-foreground text-end font-mono text-[11px] tabular-nums">{{ row.valueLabel ?? row.value }}</span>
+            <span class="text-foreground text-end font-mono text-[11px] tabular-nums">{{
+              row.valueLabel ?? row.value
+            }}</span>
           </li>
         }
       </ul>
     } @else {
-      <p class="text-muted-foreground border-border border border-dashed px-5 py-6 text-center text-[13px]">{{ empty() }}</p>
+      <p
+        class="text-muted-foreground border-border border border-dashed px-5 py-6 text-center text-[13px]"
+      >
+        {{ empty() }}
+      </p>
     }
   `,
 })
@@ -84,7 +90,9 @@ export class BarList {
   readonly rowClick = output<BarRow>();
   /** Fixed scale end (e.g. 100 for percentages). Defaults to the largest row. */
   readonly scaleMax = input<number | undefined>(undefined, { alias: 'max' });
-  private readonly max = computed(() => this.scaleMax() ?? Math.max(1, ...this.rows().map((r) => r.value)));
+  private readonly max = computed(
+    () => this.scaleMax() ?? Math.max(1, ...this.rows().map((r) => r.value)),
+  );
 
   protected width(value: number): number {
     return (value / this.max()) * 100;

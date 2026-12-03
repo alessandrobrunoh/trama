@@ -65,7 +65,7 @@ const LAYOUTS: readonly IssueLayout[] = ['list', 'board', 'timeline'];
       }
     </ng-template>
 
-    <app-page-header [title]="title()" />
+    <app-page-header class="hidden md:block" [title]="title()" />
     @if (awaitingTasks()) {
       <div class="flex min-h-0 flex-1 items-center justify-center">
         <app-trama-loader [size]="40" caption="Loading tasks…" />
@@ -88,6 +88,8 @@ const LAYOUTS: readonly IssueLayout[] = ['list', 'board', 'timeline'];
       [createDefaults]="createDefaults()"
       [statusPresets]="presets()"
       [statusPreset]="tab()"
+      [mobileTitle]="isMine() ? 'My tasks' : 'Tasks'"
+      [mobileContext]="isMine() ? 'MY TASKS' : 'ALL PROJECTS'"
       (statusPresetChange)="pickTab($event)"
       [emptyTitle]="empty().title"
       [emptyDescription]="empty().description"

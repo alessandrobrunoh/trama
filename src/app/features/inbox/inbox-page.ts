@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { LucideInbox } from '@lucide/angular';
+import { LucideDynamicIcon, LucideInbox, LucideCheckCheck } from '@lucide/angular';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { toast } from '@spartan-ng/brain/sonner';
 import {
@@ -30,6 +30,7 @@ import { TopBarActions } from '../../layout/page-chrome';
 import { EmptyState } from '../../shared/empty-state';
 import { Kbd } from '../../shared/kbd';
 import { PageHeader } from '../../shared/page-header';
+import { AgoPipe } from '../../shared/ago';
 import { DEFAULT_IDLE_DAYS, activityLookup } from '../stats/flow-stats';
 import {
   INBOX_TABS,
@@ -69,6 +70,8 @@ const onControl = (): boolean =>
   imports: [
     NgTemplateOutlet,
     RouterLink,
+    LucideDynamicIcon,
+    AgoPipe,
     HlmButtonImports,
     EmptyState,
     Kbd,
@@ -79,7 +82,7 @@ const onControl = (): boolean =>
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
   template: `
-    <app-page-header title="Inbox" />
+    <app-page-header class="hidden md:block" title="Inbox" />
 
     <ng-template appTopBarActions>
       <button
@@ -93,7 +96,89 @@ const onControl = (): boolean =>
       </button>
     </ng-template>
 
-    <div class="flex min-h-0 flex-1">
+    <main class="flex flex-col gap-1 px-4 pt-3 pb-8 md:hidden">
+      <header class="flex items-center gap-3 px-0.5 pb-3">
+        <div class="min-w-0 flex-1">
+          <p class="font-mono text-[10px] leading-4 text-faint uppercase">
+            {{ notifications.unread() }} unread
+          </p>
+          <h1 class="font-title text-[24px] leading-7 text-foreground">Inbox</h1>
+        </div>
+        <button
+          type="button"
+          class="grid size-11 shrink-0 place-items-center text-foreground disabled:opacity-40"
+          aria-label="Mark all notifications read"
+          [disabled]="!notifications.unread()"
+          (click)="notifications.markRead()"
+        >
+          <svg [lucideIcon]="checkAllIcon" [size]="20" aria-hidden="true"></svg>
+        </button>
+      </header>
+
+      <section class="flex flex-col" aria-label="Needs you">
+        <h2 class="flex items-center gap-2 px-0.5 py-2 font-mono text-[10.5px] tracking-[0.06em] text-muted-foreground uppercase">
+          Needs you <span class="text-faint">{{ mobileNeeds().length }}</span>
+        </h2>
+        @for (e of mobileNeeds(); track e.id) {
+          <article class="flex min-w-0 items-center gap-3 border-b border-border py-2.5">
+            <span class="grid size-[30px] shrink-0 place-items-center border border-primary/40 bg-primary/10">
+              <svg [lucideIcon]="e.icon" [size]="14" [class]="e.iconColor" aria-hidden="true"></svg>
+            </span>
+            <button type="button" class="flex min-w-0 flex-1 flex-col gap-1 text-left" (click)="open(e)">
+              <span class="truncate text-[14px] font-medium leading-[18px] text-foreground">{{ e.sentence }}</span>
+              <span class="truncate font-mono text-[10px] leading-[14px] text-faint">{{ e.key }}{{ e.text ? ' · ' + e.text : '' }}</span>
+            </button>
+            <button
+              type="button"
+              class="min-h-9 shrink-0 border border-border bg-card px-2.5 font-mono text-[11px] text-foreground"
+              (click)="runMobilePrimary(e)"
+            >
+              {{ mobileActionLabel(e) }}
+            </button>
+          </article>
+        } @empty {
+          <p class="border-b border-border py-3 text-sm text-muted-foreground">Nothing needs you right now.</p>
+        }
+      </section>
+
+      <section class="flex flex-col pt-2" aria-label="Latest inbox activity">
+        <h2 class="flex items-center gap-2 px-0.5 py-2 font-mono text-[10.5px] tracking-[0.06em] text-muted-foreground uppercase">
+          Latest <span class="text-faint">{{ mobileLatest().length }}</span>
+        </h2>
+        @for (e of mobileLatest(); track e.id) {
+          <button
+            type="button"
+            class="flex min-w-0 items-start gap-3 border-b border-border py-3 text-left"
+            [attr.aria-label]="e.sentence + (e.text ? ': ' + e.text : '')"
+            (click)="open(e)"
+          >
+            <span class="grid size-[30px] shrink-0 place-items-center border border-border bg-card">
+              <svg [lucideIcon]="e.icon" [size]="14" [class]="e.iconColor" aria-hidden="true"></svg>
+            </span>
+            <span class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="line-clamp-2 text-[13.5px] leading-[17px]" [class.text-foreground]="e.unread" [class.text-muted-foreground]="!e.unread">
+                {{ e.sentence }}
+              </span>
+              <span class="line-clamp-2 text-[12px] leading-4 text-faint">{{ e.text ?? e.key }}</span>
+            </span>
+            <span class="flex shrink-0 flex-col items-end gap-1.5">
+              <time class="font-mono text-[10px] leading-4 text-faint" [attr.datetime]="e.at">{{ e.at | ago }}</time>
+              @if (e.unread) {
+                <span class="size-1.5 bg-primary" aria-label="Unread"></span>
+              }
+            </span>
+          </button>
+        } @empty {
+          @if (allClear()) {
+            <ng-container *ngTemplateOutlet="empty" />
+          } @else {
+            <p class="py-3 text-sm text-muted-foreground">No recent updates.</p>
+          }
+        }
+      </section>
+    </main>
+
+    <div class="flex min-h-0 flex-1 max-md:hidden">
       <!-- list -->
       <div class="border-border flex min-h-0 w-full flex-col md:w-[480px] md:shrink-0 md:border-r">
         <div class="border-border flex shrink-0 items-center gap-4 overflow-x-auto border-b px-4 py-2.5" role="tablist">
@@ -185,6 +270,7 @@ export class InboxPage {
   private readonly router = inject(Router);
 
   protected readonly inboxIcon = LucideInbox;
+  protected readonly checkAllIcon = LucideCheckCheck;
   protected readonly slug = computed(() => this.workspaceSlug() ?? this.store.slug() ?? '');
 
   // The tab survives navigation inside the app (see ListStateStore).
@@ -217,6 +303,12 @@ export class InboxPage {
       { attention: this.store.attention(), mine: this.mine(), notifications: this.notifications.items() },
       this.context(),
     ).flatMap((s) => s.entries),
+  );
+  protected readonly mobileNeeds = computed(() =>
+    this.entries().filter((e) => e.section === 'action').sort(newest),
+  );
+  protected readonly mobileLatest = computed(() =>
+    this.entries().filter((e) => e.section !== 'action' && e.section !== 'later').sort(newest),
   );
 
   private readonly inTab = (tab: InboxTab): InboxEntry[] => {
@@ -316,6 +408,42 @@ export class InboxPage {
     if (!isInboxTab(t)) return;
     this.pickedTab.set(t);
     this.ui.setFocusedRow(null);
+  }
+
+  protected mobileActionLabel(e: InboxEntry): string {
+    const hasOpenRequest =
+      e.issue &&
+      this.store.artifactsByIssue()
+        .get(e.issue.id)
+        ?.some(
+          (a) =>
+            (a.kind === 'pull_request' || a.kind === 'merge_request') &&
+            (a.state === 'open' || a.state === 'draft'),
+        );
+    return e.source === 'task' && e.issue?.status === 'in_progress' && hasOpenRequest
+      ? 'Move'
+      : e.primary.label;
+  }
+
+  protected runMobilePrimary(e: InboxEntry): void {
+    if (this.mobileActionLabel(e) === 'Move') {
+      void this.toReview(e);
+      return;
+    }
+    switch (e.primary.type) {
+      case 'open':
+        this.open(e);
+        break;
+      case 'external':
+        window.open(e.primary.url, '_blank', 'noopener,noreferrer');
+        break;
+      case 'done':
+        void this.markDone(e);
+        break;
+      case 'restore':
+        this.open(e);
+        break;
+    }
   }
 
   // ───────── row actions ─────────

@@ -26,8 +26,10 @@ export interface AskTurnData {
   imports: [Markdown, ActivitySteps],
   host: { class: 'flex w-full flex-col gap-6' },
   template: `
-    <div class="flex w-full flex-col gap-2">
-      <div class="text-faint flex items-center gap-3 font-mono text-[10.5px] uppercase">
+    <div class="flex w-full flex-col gap-2 max-md:items-end">
+      <div
+        class="text-faint flex items-center gap-3 font-mono text-[10.5px] uppercase"
+      >
         <span class="min-w-0 flex-1 truncate">
           Question · asked by {{ asker() }}
           @if (when()) {
@@ -36,7 +38,7 @@ export interface AskTurnData {
         </span>
       </div>
       <h2
-        class="font-title text-foreground text-[24px] leading-[30px] [overflow-wrap:anywhere] whitespace-pre-wrap md:text-[30px] md:leading-9"
+        class="font-title text-foreground text-[24px] leading-[30px] [overflow-wrap:anywhere] whitespace-pre-wrap max-md:max-w-[85%] max-md:bg-secondary max-md:px-3.5 max-md:py-2.5 max-md:font-sans max-md:text-[14px] max-md:leading-5 md:text-[30px] md:leading-9"
       >
         {{ turn().question }}
       </h2>

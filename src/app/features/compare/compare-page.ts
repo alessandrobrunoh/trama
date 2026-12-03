@@ -33,7 +33,7 @@ interface Flow {
   selector: 'app-compare-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, LucideDynamicIcon, SiteHero, SiteHeader, SiteFooter, TramaLogo],
-  host: { class: 'bg-background text-foreground flex min-h-svh flex-col overflow-x-clip' },
+  host: { class: 'bg-background text-foreground flex min-h-svh flex-col' },
   template: `
     <app-site-header />
 
@@ -47,7 +47,11 @@ interface Flow {
       />
 
       <div [class]="wrap" class="pb-16 sm:pb-24">
-        <div class="border-border border" role="table" aria-label="Trama compared with Trello, Jira and Linear">
+        <div
+          class="border-border border"
+          role="table"
+          aria-label="Trama compared with Trello, Jira and Linear"
+        >
           <div
             class="border-border hidden border-b md:grid md:grid-cols-[240px_repeat(4,minmax(0,1fr))]"
             role="row"
@@ -106,7 +110,9 @@ interface Flow {
                     class="text-primary mt-[5px] shrink-0"
                     aria-hidden="true"
                   ></svg>
-                  <span class="text-foreground min-w-0 text-sm leading-[21px]">{{ row.trama }}</span>
+                  <span class="text-foreground min-w-0 text-sm leading-[21px]">{{
+                    row.trama
+                  }}</span>
                 </span>
               </div>
             </div>
@@ -206,7 +212,8 @@ export class ComparePage {
   /** Stacked layout below `md`: every cell names its tool, the header row is hidden. */
   protected readonly cell =
     'border-border flex flex-col gap-1 px-4 py-3 md:border-l md:px-5 md:py-[18px]';
-  protected readonly toolTag = 'text-faint font-mono text-[10.5px] leading-none uppercase md:hidden';
+  protected readonly toolTag =
+    'text-faint font-mono text-[10.5px] leading-none uppercase md:hidden';
 
   protected readonly tools: readonly string[] = ['Trello', 'Jira', 'Linear'];
 

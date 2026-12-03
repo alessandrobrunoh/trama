@@ -67,14 +67,15 @@ export class BrandHead {
   readonly title = input.required<string>();
 }
 
-const SECTION = 'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 md:px-10 md:py-24 xl:px-[120px]';
+const SECTION =
+  'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 md:px-10 md:py-24 xl:px-[120px]';
 
 /** `/brand`: logos, construction, colours, type and usage rules, with copy / download for every asset. */
 @Component({
   selector: 'app-brand-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [BrandHead, BrandMark, LucideDynamicIcon, SiteFooter, SiteHeader, SiteWeave],
-  host: { class: 'bg-background text-foreground block min-h-svh overflow-x-clip leading-normal' },
+  host: { class: 'bg-background text-foreground block min-h-svh leading-normal' },
   template: `
     <app-site-header />
 
@@ -116,9 +117,13 @@ const SECTION = 'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 m
         </app-brand-head>
         <div class="flex flex-col">
           @for (logo of logos; track logo.kind) {
-            <article class="border-border flex flex-col gap-5 border-t pt-7 pb-8 lg:flex-row lg:gap-8">
+            <article
+              class="border-border flex flex-col gap-5 border-t pt-7 pb-8 lg:flex-row lg:gap-8"
+            >
               <div class="flex flex-col gap-2 lg:w-[240px] lg:shrink-0">
-                <h3 class="font-title text-foreground text-[24px] leading-tight">{{ logo.name }}</h3>
+                <h3 class="font-title text-foreground text-[24px] leading-tight">
+                  {{ logo.name }}
+                </h3>
                 <p class="text-muted-foreground text-[13.5px] leading-[21px]">
                   {{ logo.description }}
                 </p>
@@ -182,8 +187,8 @@ const SECTION = 'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 m
             title="Construction and clear space"
           >
             Built on a 4-unit module inside a 100-unit square: every edge lands on the grid. Two
-            60-unit frames with a 12-unit band, offset by 32. Each strand passes over the other once,
-            with a 4-unit gap at every crossing.
+            60-unit frames with a 12-unit band, offset by 32. Each strand passes over the other
+            once, with a 4-unit gap at every crossing.
           </app-brand-head>
           <div class="flex flex-col gap-6 lg:flex-row">
             <div
@@ -218,7 +223,8 @@ const SECTION = 'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 m
                 <span class="text-foreground absolute top-[6.4%] left-[66%] font-mono text-[11px]"
                   >BAND 12</span
                 >
-                <span class="text-foreground absolute top-[31.4%] left-[68.6%] font-mono text-[11px]"
+                <span
+                  class="text-foreground absolute top-[31.4%] left-[68.6%] font-mono text-[11px]"
                   >GAP 4</span
                 >
                 <span class="text-foreground absolute top-[73%] left-[67.3%] font-mono text-[11px]"
@@ -350,11 +356,11 @@ const SECTION = 'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 m
             Three families, all free on Google Fonts. A serif for headings and the wordmark, a sans
             for the interface, a mono for anything you could type.
           </app-brand-head>
-          <div class="grid gap-4 lg:grid-cols-3">
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             @for (f of faces; track f.family) {
               <div class="border-border flex flex-col gap-5 border p-7">
                 <span
-                  class="text-foreground text-[112px] leading-[112px] tracking-[-2px]"
+                  class="text-foreground text-[clamp(64px,18vw,112px)] leading-none tracking-[-2px]"
                   [class]="f.font"
                   aria-hidden="true"
                   >{{ f.aa }}</span
@@ -379,10 +385,7 @@ const SECTION = 'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 m
           </app-brand-head>
           <div class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
             @for (n of names; track n.text) {
-              <div
-                class="flex flex-col border"
-                [class]="n.ok ? 'border-primary' : 'border-border'"
-              >
+              <div class="flex flex-col border" [class]="n.ok ? 'border-primary' : 'border-border'">
                 <div
                   class="flex h-[140px] items-center justify-center text-[30px] font-medium"
                   [class]="n.ok ? 'bg-primary/10 text-foreground' : 'bg-card text-faint'"
@@ -390,7 +393,7 @@ const SECTION = 'mx-auto flex w-full max-w-[1440px] flex-col gap-10 px-5 py-16 m
                   {{ n.text }}
                 </div>
                 <div
-                  class="border-border flex items-center gap-2 border-t px-3.5 py-2.5 font-mono text-[11px]"
+                  class="border-border flex flex-wrap items-center gap-2 border-t px-3 py-2.5 font-mono text-[11px] sm:px-3.5"
                   [class]="n.ok ? 'text-foreground' : 'text-muted-foreground'"
                 >
                   <svg

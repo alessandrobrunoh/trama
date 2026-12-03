@@ -25,8 +25,11 @@ import {
   LucideDynamicIcon,
   LucideExternalLink,
   LucideInbox,
+  LucideKanban,
   LucideLink,
+  LucideList,
   LucideListFilter,
+  LucideSlidersHorizontal,
   LucidePin,
   LucidePinOff,
   LucidePlus,
@@ -97,6 +100,7 @@ import {
 import { IssueOptionGlyph, promptOptions } from './issue-options';
 import { buildIssueTree, flatIssueRows, type IssueTreeRow } from './issue-tree';
 import { SearchInput } from '../../shared/search-input';
+import { MobileBottomSheet } from '../../shared/mobile-bottom-sheet';
 
 interface Column {
   key: string;
@@ -109,6 +113,8 @@ interface RowColumn {
   items: IssueTreeRow[];
   count: number;
 }
+
+type MobileQuickFilter = 'mine' | 'open' | 'no-thread' | 'project';
 
 const DRAGGABLE = new Set<IssueGroup>(['status', 'priority', 'assigneeId']);
 
@@ -168,6 +174,7 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
     FilterAddButton,
     IssueDisplayMenu,
     TimelineChart,
+    MobileBottomSheet,
   ],
   host: { class: 'relative flex min-h-0 flex-1 flex-col' },
   template: `
@@ -176,20 +183,89 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
          its own and the rows stick under the header while the list scrolls ([data-mobile-sticky]). -->
     @if (toolbar()) {
       <div class="border-border flex shrink-0 flex-col border-b">
-        <div class="md:hidden w-full px-4 pt-2">
-          <app-search-input noun="tasks" [(value)]="search" />
-        </div>
+        @if (vp.isMobile() && statusPresets().length && d().layout !== 'timeline') {
+          <div class="flex flex-col gap-3 px-4 pt-3 pb-2" data-mobile-task-header>
+            <header class="flex items-end justify-between gap-3">
+              <button
+                type="button"
+                class="grid size-11 shrink-0 place-items-center border border-border font-mono text-[13px] text-foreground"
+                aria-label="Open workspace menu"
+                (click)="ui.setMobileSidebar(true)"
+              >
+                {{ workspaceInitial() }}
+              </button>
+              <div class="flex min-w-0 flex-col gap-1">
+                <p class="font-mono text-[10px] leading-4 text-muted-foreground uppercase">
+                  {{ mobileContext() }}
+                </p>
+                <h1 class="font-title truncate text-[32px] leading-9 text-foreground">
+                  {{ mobileTitle() }}
+                </h1>
+              </div>
+              <div class="flex shrink-0 items-center gap-1">
+                @if (layoutChoices().includes('list') && layoutChoices().includes('board')) {
+                  <button
+                    type="button"
+                    class="flex min-h-11 items-center gap-1.5 border border-border px-2.5 text-[12px] text-foreground"
+                    [attr.aria-label]="d().layout === 'board' ? 'Switch to list' : 'Switch to board'"
+                    [hlmTooltip]="d().layout === 'board' ? 'Switch to list' : 'Switch to board'"
+                    (click)="toggleBoard()"
+                  >
+                    <svg [lucideIcon]="d().layout === 'board' ? listIcon : boardIcon" [size]="17" aria-hidden="true"></svg>
+                    <span>{{ d().layout === 'board' ? 'List' : 'Board' }}</span>
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="grid size-11 place-items-center text-foreground"
+                  aria-label="Filter and display options"
+                  (click)="mobileSheet.set('filter')"
+                >
+                  <svg [lucideIcon]="slidersIcon" [size]="22" aria-hidden="true"></svg>
+                </button>
+              </div>
+            </header>
+            <div class="-mx-1 flex min-w-0 gap-2 overflow-x-auto px-1" aria-label="Quick filters">
+              @for (chip of mobileFilters(); track chip.id) {
+                <button
+                  type="button"
+                  class="min-h-10 shrink-0 border px-3 text-[13px]"
+                  [class]="chip.active ? 'border-delta-line bg-delta-line/10 text-foreground' : 'border-border text-muted-foreground'"
+                  [attr.aria-pressed]="chip.active"
+                  (click)="toggleMobileFilter(chip.id)"
+                >
+                  {{ chip.label }}
+                </button>
+              }
+            </div>
+          </div>
+        } @else if (vp.isMobile()) {
+          <div class="w-full px-4 pt-2">
+            <app-search-input noun="tasks" [(value)]="search" />
+          </div>
+        }
         <div
           class="flex items-center gap-2 px-5 max-md:px-4"
-          [class]="d().layout === 'timeline' ? 'h-[52px] gap-3' : 'min-h-11 py-2'"
+          [class.max-md:hidden]="vp.isMobile() && statusPresets().length && d().layout !== 'timeline'"
+          [class]="
+            d().layout === 'timeline'
+              ? vp.isMobile()
+                ? 'min-h-[52px] flex-wrap gap-2 py-2'
+                : 'h-[52px] gap-3'
+              : 'min-h-11 py-2'
+          "
           data-mobile-sticky
         >
           @if (d().layout === 'timeline') {
             <!-- Timeline (App · 11): move the window, the range in view, back to today; legend, bands, zoom -->
-            <div class="border-border flex shrink-0 border" role="group" aria-label="Move the window">
+            <div
+              class="border-border flex shrink-0 border"
+              role="group"
+              aria-label="Move the window"
+            >
               <button
                 type="button"
-                class="text-muted-foreground hover:text-foreground hover:bg-hover flex h-[26px] w-7 items-center justify-center outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                class="text-muted-foreground hover:text-foreground hover:bg-hover flex h-9 w-9 items-center justify-center outline-none focus-visible:ring-1 focus-visible:ring-ring md:h-[26px] md:w-7"
                 aria-label="Previous"
                 (click)="timeline()?.page(-1)"
               >
@@ -197,25 +273,44 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
               </button>
               <button
                 type="button"
-                class="border-border text-muted-foreground hover:text-foreground hover:bg-hover flex h-[26px] w-7 items-center justify-center border-l outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                class="border-border text-muted-foreground hover:text-foreground hover:bg-hover flex h-9 w-9 items-center justify-center border-l outline-none focus-visible:ring-1 focus-visible:ring-ring md:h-[26px] md:w-7"
                 aria-label="Next"
                 (click)="timeline()?.page(1)"
               >
                 <svg [lucideIcon]="nextIcon" [size]="14"></svg>
               </button>
             </div>
-            <h2 class="font-title text-foreground shrink-0 text-[19px] leading-none whitespace-nowrap">
+            <h2
+              class="font-title text-foreground min-w-0 flex-1 truncate text-[19px] leading-none whitespace-nowrap md:flex-none"
+            >
               {{ timeline()?.rangeLabel() }}
             </h2>
-            <button hlmBtn variant="outline" type="button" class="shrink-0" (click)="timeline()?.scrollToToday()">
+            <button
+              hlmBtn
+              variant="outline"
+              type="button"
+              class="min-h-9 shrink-0"
+              (click)="timeline()?.scrollToToday()"
+            >
               Today <app-kbd keys="t" />
             </button>
-            <span class="flex-1"></span>
-            <div class="flex items-center gap-3 max-[1760px]:hidden" role="group" aria-label="Legend">
+            <span class="flex-1 max-md:hidden"></span>
+            <div
+              class="flex items-center gap-3 max-[1760px]:hidden"
+              role="group"
+              aria-label="Legend"
+            >
               @for (l of legend(); track l.label) {
                 <span class="flex items-center gap-[5px]">
-                  <span class="h-2 w-[11px] border-l-2" [style.background]="l.fill" [style.border-color]="l.color" aria-hidden="true"></span>
-                  <span class="text-faint font-mono text-[10.5px] whitespace-nowrap">{{ l.label }}</span>
+                  <span
+                    class="h-2 w-[11px] border-l-2"
+                    [style.background]="l.fill"
+                    [style.border-color]="l.color"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="text-faint font-mono text-[10.5px] whitespace-nowrap">{{
+                    l.label
+                  }}</span>
                 </span>
               }
               <span class="flex items-center gap-[5px]">
@@ -223,22 +318,37 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
                 <span class="text-faint font-mono text-[10.5px]">thread</span>
               </span>
             </div>
-            <span class="bg-border h-[18px] w-px shrink-0 max-[1760px]:hidden" aria-hidden="true"></span>
+            <span
+              class="bg-border h-[18px] w-px shrink-0 max-[1760px]:hidden"
+              aria-hidden="true"
+            ></span>
             <button
               type="button"
-              class="border-border hover:bg-hover flex shrink-0 items-center gap-1.5 border px-2 py-[3px] font-mono text-[11px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              class="border-border hover:bg-hover flex min-h-9 shrink-0 items-center gap-1.5 border px-2 py-[3px] font-mono text-[11px] outline-none focus-visible:ring-1 focus-visible:ring-ring md:min-h-0"
               [attr.aria-label]="'Group by ' + bandLabel() + ', switch'"
-              (click)="patch({ timelineGroup: d().timelineGroup === 'milestone' ? 'project' : 'milestone' })"
+              (click)="
+                patch({
+                  timelineGroup: d().timelineGroup === 'milestone' ? 'project' : 'milestone',
+                })
+              "
             >
               <span class="text-muted-foreground">Group</span>
               <span class="text-foreground">{{ bandLabel() }}</span>
             </button>
-            <div class="border-border flex shrink-0 border" role="group" aria-label="Zoom">
+            <div
+              class="border-border flex shrink-0 border max-md:ms-auto"
+              role="group"
+              aria-label="Zoom"
+            >
               @for (z of zooms; track z.value) {
                 <button
                   type="button"
-                  class="border-border px-[9px] py-1 font-mono text-[11px] outline-none not-first:border-l focus-visible:ring-1 focus-visible:ring-ring"
-                  [class]="d().zoom === z.value ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  class="border-border min-h-9 min-w-9 px-[9px] py-1 font-mono text-[11px] outline-none not-first:border-l focus-visible:ring-1 focus-visible:ring-ring md:min-h-0 md:min-w-0"
+                  [class]="
+                    d().zoom === z.value
+                      ? 'bg-secondary text-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  "
                   [attr.aria-pressed]="d().zoom === z.value"
                   (click)="patch({ zoom: z.value })"
                 >
@@ -248,13 +358,22 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
             </div>
             <span class="bg-border h-[18px] w-px shrink-0" aria-hidden="true"></span>
           } @else if (statusPresets().length && d().layout === 'list') {
-            <div class="flex min-w-0 items-center gap-1 overflow-x-auto" role="tablist" aria-label="Status">
+            <div
+              class="flex min-w-0 items-center gap-1 overflow-x-auto"
+              [class.max-md:hidden]="vp.isMobile()"
+              role="tablist"
+              aria-label="Status"
+            >
               @for (p of statusPresets(); track p.id) {
                 <button
                   type="button"
                   role="tab"
                   class="flex h-7 shrink-0 items-center gap-1.5 border px-2.5 text-[12.5px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  [class]="statusPreset() === p.id ? 'border-border-strong bg-hover text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-hover'"
+                  [class]="
+                    statusPreset() === p.id
+                      ? 'border-border-strong bg-hover text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-hover'
+                  "
                   [attr.aria-selected]="statusPreset() === p.id"
                   (click)="statusPresetChange.emit(p.id)"
                 >
@@ -278,26 +397,48 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
             </div>
           }
           @if (controls()) {
-            <app-filter-add-button
-              align="end"
-              entity="issue"
-              [extended]="true"
-              [filters]="filters()"
-              [items]="filterPool()"
-              [ctx]="queryCtx()"
-              [count]="filters().length"
-              (filtersChange)="setFilters($event)"
-            />
-            <app-issue-display
-              [display]="displayView()"
-              [layouts]="layoutChoices()"
-              [groupLocked]="!!forceGroup()"
-              [sortLocked]="!!forceSort()"
-              [hideProps]="hideProps()"
-              [defaults]="displayBase()"
-              (patch)="patch($event)"
-              (reset)="resetDisplay()"
-            />
+            @if (vp.isMobile()) {
+              <button
+                type="button"
+                class="border-border text-muted-foreground flex min-h-11 shrink-0 items-center gap-1.5 border px-3 text-[12px]"
+                [class.border-delta-line/50]="filters().length"
+                (click)="mobileSheet.set('filter')"
+              >
+                <svg [lucideIcon]="filterIcon" [size]="14"></svg>
+                Filter
+                @if (filters().length) {
+                  <span class="text-delta">{{ filters().length }}</span>
+                }
+              </button>
+              <button
+                type="button"
+                class="border-border text-muted-foreground flex min-h-11 shrink-0 items-center gap-1.5 border px-3 text-[12px]"
+                (click)="mobileSheet.set('display')"
+              >
+                <svg [lucideIcon]="filterIcon" [size]="14"></svg> Display
+              </button>
+            } @else {
+              <app-filter-add-button
+                align="end"
+                entity="issue"
+                [extended]="true"
+                [filters]="filters()"
+                [items]="filterPool()"
+                [ctx]="queryCtx()"
+                [count]="filters().length"
+                (filtersChange)="setFilters($event)"
+              />
+              <app-issue-display
+                [display]="displayView()"
+                [layouts]="layoutChoices()"
+                [groupLocked]="!!forceGroup()"
+                [sortLocked]="!!forceSort()"
+                [hideProps]="hideProps()"
+                [defaults]="displayBase()"
+                (patch)="patch($event)"
+                (reset)="resetDisplay()"
+              />
+            }
           }
         </div>
         @if (filters().length || (showBase() && baseFilters().length)) {
@@ -331,6 +472,7 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
       <app-timeline-chart
         [projects]="timelineProjects()"
         [issues]="matchingIssues()"
+        [mobileTimeline]="true"
         [zoom]="d().zoom"
         [group]="d().timelineGroup"
       />
@@ -357,8 +499,33 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
         }
       </app-empty-state>
     } @else {
+      @if (d().layout === 'board' && vp.isMobile() && rowColumns().length > 1) {
+        <div
+          class="border-border flex shrink-0 gap-1 overflow-x-auto border-b px-3 py-1.5"
+          role="tablist"
+          aria-label="Board lanes"
+        >
+          @for (lane of rowColumns(); track lane.key) {
+            <button
+              type="button"
+              role="tab"
+              class="flex min-h-11 shrink-0 items-center gap-2 border px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              [class]="
+                activeLane() === lane.key
+                  ? 'border-border-strong bg-hover text-foreground'
+                  : 'border-transparent text-muted-foreground'
+              "
+              [attr.aria-selected]="activeLane() === lane.key"
+              (click)="activeLane.set(lane.key)"
+            >
+              <span class="max-w-40 truncate">{{ label(lane.key) }}</span>
+              <span class="text-faint font-mono text-[11px] tabular-nums">{{ lane.count }}</span>
+            </button>
+          }
+        </div>
+      }
       <app-kanban
-        [columns]="rowColumns()"
+        [columns]="kanbanColumns()"
         [layout]="d().layout === 'board' ? 'board' : 'list'"
         [disabled]="!draggable()"
         [prefix]="dropPrefix()"
@@ -414,6 +581,37 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
         </ng-template>
       </app-kanban>
     }
+
+    <app-mobile-bottom-sheet
+      [open]="!!mobileSheet()"
+      [title]="mobileSheet() === 'filter' ? 'Filter tasks' : 'Display options'"
+      (dismissed)="mobileSheet.set(null)"
+    >
+      @if (mobileSheet() === 'filter') {
+        <app-filter-add-button
+          [inline]="true"
+          entity="issue"
+          [extended]="true"
+          [filters]="filters()"
+          [items]="filterPool()"
+          [ctx]="queryCtx()"
+          [count]="filters().length"
+          (filtersChange)="setFilters($event)"
+        />
+      } @else if (mobileSheet() === 'display') {
+        <app-issue-display
+          [inline]="true"
+          [display]="displayView()"
+          [layouts]="layoutChoices()"
+          [groupLocked]="!!forceGroup()"
+          [sortLocked]="!!forceSort()"
+          [hideProps]="hideProps()"
+          [defaults]="displayBase()"
+          (patch)="patch($event)"
+          (reset)="resetDisplay()"
+        />
+      }
+    </app-mobile-bottom-sheet>
 
     <!-- Group header label, shared by the list / board and the flow sections -->
     <ng-template #groupLabel let-key>
@@ -499,7 +697,11 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
           @if (ids.length === 1 && i.externalUrl) {
             <a hlmDropdownMenuItem [href]="i.externalUrl" target="_blank" rel="noopener noreferrer">
               <svg [lucideIcon]="openIcon" [size]="14"></svg>
-              Open issue in {{ i.source === 'gitlab' ? 'GitLab' : i.source === 'github' ? 'GitHub' : 'tracker' }} ↗
+              Open issue in
+              {{
+                i.source === 'gitlab' ? 'GitLab' : i.source === 'github' ? 'GitHub' : 'tracker'
+              }}
+              ↗
             </a>
           }
         </hlm-dropdown-menu-group>
@@ -556,30 +758,32 @@ function rememberKeyed<T>(list: ListStateStore, key: () => string, initial: T): 
 
     <!-- Status bar: what is open, this week's delta and the active filters. -->
     @if (statusBar()) {
-    <app-status-bar>
-      <span class="tabular-nums">{{ flow().open }} open · {{ flow().inProgress }} in progress</span>
-      <span
-        class="flex items-center gap-1.5 tabular-nums"
-        [attr.aria-label]="flow().opened + ' opened and ' + flow().closed + ' closed this week'"
-      >
-        <span class="text-diff-add">+{{ flow().opened }}</span>
-        <span class="text-diff-del">−{{ flow().closed }}</span>
-        <span>this week</span>
-      </span>
-      @if (hasFilters()) {
-        <span class="truncate">{{ shown() }} shown · {{ filterSummary() }}</span>
-      }
-      @if (hasFilters()) {
-        <button
-          end
-          type="button"
-          class="hover:text-foreground underline-offset-2 hover:underline"
-          (click)="clearFilters()"
+      <app-status-bar>
+        <span class="tabular-nums"
+          >{{ flow().open }} open · {{ flow().inProgress }} in progress</span
         >
-          Clear filters
-        </button>
-      }
-    </app-status-bar>
+        <span
+          class="flex items-center gap-1.5 tabular-nums"
+          [attr.aria-label]="flow().opened + ' opened and ' + flow().closed + ' closed this week'"
+        >
+          <span class="text-diff-add">+{{ flow().opened }}</span>
+          <span class="text-diff-del">−{{ flow().closed }}</span>
+          <span>this week</span>
+        </span>
+        @if (hasFilters()) {
+          <span class="truncate">{{ shown() }} shown · {{ filterSummary() }}</span>
+        }
+        @if (hasFilters()) {
+          <button
+            end
+            type="button"
+            class="hover:text-foreground underline-offset-2 hover:underline"
+            (click)="clearFilters()"
+          >
+            Clear filters
+          </button>
+        }
+      </app-status-bar>
     }
 
     <!-- Bulk action bar -->
@@ -655,6 +859,8 @@ export class IssueBoard {
   readonly issues = input.required<readonly Issue[]>();
   /** Restrict to these statuses (view tabs); null = all. */
   readonly scope = input<readonly IssueStatus[] | null>(null);
+  readonly mobileTitle = input('Tasks');
+  readonly mobileContext = input('ALL PROJECTS');
   /** Distinguishes drop-list ids when more than one board is on the page. */
   readonly dropPrefix = input('issue-col');
   /** Query `?status=` applied once when the board opens. */
@@ -718,7 +924,13 @@ export class IssueBoard {
   /** Where display options start (and "Reset" goes back to) before the person changes any: a view's own. */
   readonly displayDefaults = input<Partial<IssueDisplay> | null>(null);
 
-  protected readonly displayBase = computed<IssueDisplay>(() => ({ ...DEFAULT_DISPLAY, ...this.displayDefaults() }));
+  protected readonly displayBase = computed<IssueDisplay>(() => ({
+    ...DEFAULT_DISPLAY,
+    ...this.displayDefaults(),
+  }));
+  protected readonly workspaceInitial = computed(
+    () => this.store.workspace()?.name.trim().slice(0, 1).toUpperCase() ?? 'T',
+  );
   // display options (persisted); `d` is what the table uses: the user's options with the fixed ones on top
   private readonly state = signal<IssueDisplay>(readDisplay('trama.issues.display.v1'));
   protected readonly d = computed<IssueDisplay>(() => {
@@ -726,7 +938,9 @@ export class IssueBoard {
     const allowed = this.layouts();
     const b = this.bound();
     const layout =
-      this.forceLayout() ?? b?.layout ?? (allowed?.length && !allowed.includes(s.layout) ? allowed[0] : null);
+      this.forceLayout() ??
+      b?.layout ??
+      (allowed?.length && !allowed.includes(s.layout) ? allowed[0] : null);
     const group = this.forceGroup() ?? b?.groupBy;
     const sort = this.forceSort() ?? (b ? { field: b.sortField, direction: b.sortDir } : null);
     return {
@@ -737,12 +951,37 @@ export class IssueBoard {
     };
   });
   // Filters survive navigation inside the app (see ListStateStore); display options persist in localStorage.
-  protected readonly filters = rememberKeyed<ViewFilter[]>(this.listState, () => `${this.stateKey()}.filters`, []);
+  protected readonly filters = rememberKeyed<ViewFilter[]>(
+    this.listState,
+    () => `${this.stateKey()}.filters`,
+    [],
+  );
   protected readonly search = rememberKeyed(this.listState, () => `${this.stateKey()}.search`, '');
   /** Do the filters all have to match, or any of them? */
-  protected readonly match = rememberKeyed<FilterMatch>(this.listState, () => `${this.stateKey()}.match`, 'all');
+  protected readonly match = rememberKeyed<FilterMatch>(
+    this.listState,
+    () => `${this.stateKey()}.match`,
+    'all',
+  );
+  private readonly mobileQuick = signal<Set<MobileQuickFilter>>(new Set(['mine', 'open']));
+  protected readonly mobileFilters = computed(() => {
+    const active = this.mobileQuick();
+    const project = this.store.projects()[0];
+    return [
+      { id: 'mine' as const, label: 'Mine', active: active.has('mine') },
+      { id: 'open' as const, label: 'Open', active: active.has('open') },
+      { id: 'no-thread' as const, label: 'No thread', active: active.has('no-thread') },
+      ...(project
+        ? [{ id: 'project' as const, label: project.name, active: active.has('project') }]
+        : []),
+    ];
+  });
   /** Sub-tasks the user collapsed (ids), remembered while the app is open. */
-  private readonly collapsed = rememberKeyed<string[]>(this.listState, () => `${this.stateKey()}.collapsed`, []);
+  private readonly collapsed = rememberKeyed<string[]>(
+    this.listState,
+    () => `${this.stateKey()}.collapsed`,
+    [],
+  );
   private anchor: string | null = null;
 
   /** What the filters read besides the task: today, and which tasks have sub-tasks. */
@@ -756,7 +995,10 @@ export class IssueBoard {
     this.forceLayout() ? [] : (this.layouts() ?? ['list', 'board']),
   );
   /** The options as the Display menu shows them: the grouping in force (a board falls back to status). */
-  protected readonly displayView = computed<IssueDisplay>(() => ({ ...this.d(), groupBy: this.effectiveGroup() }));
+  protected readonly displayView = computed<IssueDisplay>(() => ({
+    ...this.d(),
+    groupBy: this.effectiveGroup(),
+  }));
 
   // context-menu option lists
   protected readonly statusOpts = promptOptions(this.store, 'status', []);
@@ -766,6 +1008,9 @@ export class IssueBoard {
   protected readonly plus = LucidePlus;
   protected readonly inbox = LucideInbox;
   protected readonly filterIcon = LucideListFilter;
+  protected readonly slidersIcon = LucideSlidersHorizontal;
+  protected readonly boardIcon = LucideKanban;
+  protected readonly listIcon = LucideList;
   protected readonly noUser = LucideCircleUserRound;
   protected readonly projectIcon = LucideBox;
   protected readonly linkIcon = LucideLink;
@@ -807,7 +1052,10 @@ export class IssueBoard {
     if (this.forceGroup()) return g === 'none' ? 'status' : g;
     return BOARD_GROUPS.includes(g) ? g : 'status';
   });
-  protected readonly hiddenProps = computed<IssueProp[]>(() => [...new Set([...this.d().hidden, ...this.hideProps()])]);
+  protected readonly hiddenProps = computed<IssueProp[]>(() => [
+    ...new Set([...this.d().hidden, ...this.hideProps()]),
+  ]);
+  protected readonly mobileSheet = signal<'filter' | 'display' | null>(null);
   protected readonly draggable = computed(
     () => this.canEdit() && DRAGGABLE.has(this.effectiveGroup()),
   );
@@ -849,7 +1097,21 @@ export class IssueBoard {
     const set = s ? new Set<string>(s) : null;
     const inScope = set ? this.issues().filter((i) => set.has(i.status)) : this.issues();
     const base = this.baseFilters();
-    return base.length ? queryItems('issue', inScope, { filters: base }, this.queryCtx()) : inScope;
+    const baseFiltered = base.length
+      ? queryItems('issue', inScope, { filters: base }, this.queryCtx())
+      : inScope;
+    if (!this.vp.isMobile() || !this.statusPresets().length || this.d().layout === 'timeline')
+      return baseFiltered;
+    const quick = this.mobileQuick();
+    const me = this.store.me()?.id;
+    const projectId = this.store.projects()[0]?.id;
+    return baseFiltered.filter((issue) => {
+      if (quick.has('mine') && (!me || issue.assigneeId !== me)) return false;
+      if (quick.has('open') && ['done', 'canceled', 'draft'].includes(issue.status)) return false;
+      if (quick.has('no-thread') && issue.threadUrl) return false;
+      if (quick.has('project') && projectId && issue.projectId !== projectId) return false;
+      return true;
+    });
   });
   /** What the value counts of the filter menus are taken from. */
   protected readonly filterPool = computed(() => this.scoped());
@@ -865,7 +1127,8 @@ export class IssueBoard {
       if (include && group === 'status') {
         const scope = this.scope();
         const ctx = this.queryCtx();
-        const statusFilter = this.match() === 'all' ? this.filters().find((f) => f.field === 'status') : undefined;
+        const statusFilter =
+          this.match() === 'all' ? this.filters().find((f) => f.field === 'status') : undefined;
         include = include.filter(
           (s) =>
             (!scope || scope.includes(s as IssueStatus)) &&
@@ -885,7 +1148,10 @@ export class IssueBoard {
       'issue',
       items as Issue[],
       {
-        filters: [...this.baseFilters(), ...(this.match() === 'any' && filters.length > 1 ? [] : filters)],
+        filters: [
+          ...this.baseFilters(),
+          ...(this.match() === 'any' && filters.length > 1 ? [] : filters),
+        ],
         search: this.search(),
         sort: { field: d.sortField, direction: d.sortDir },
         groupBy: group === 'none' ? null : group,
@@ -905,7 +1171,9 @@ export class IssueBoard {
 
   protected readonly timeline = viewChild(TimelineChart);
   protected readonly zooms = ZOOMS;
-  protected readonly bandLabel = computed(() => (this.d().timelineGroup === 'project' ? 'Project' : 'Milestone'));
+  protected readonly bandLabel = computed(() =>
+    this.d().timelineGroup === 'project' ? 'Project' : 'Milestone',
+  );
   /** The bar colours, named after the workspace's own statuses. */
   protected readonly legend = computed(() => {
     const statuses = this.store.settings().statuses.issue;
@@ -916,7 +1184,9 @@ export class IssueBoard {
     });
   });
   /** Every task that passed the filters and the search (the timeline places the dated, open ones). */
-  protected readonly matchingIssues = computed<Issue[]>(() => this.columns().flatMap((c) => c.items));
+  protected readonly matchingIssues = computed<Issue[]>(() =>
+    this.columns().flatMap((c) => c.items),
+  );
   /** Open projects (all with "Show completed projects"); while filtering, only those that still have a task in view. */
   protected readonly timelineProjects = computed(() => {
     const statuses = this.store.settings().statuses.project;
@@ -925,17 +1195,30 @@ export class IssueBoard {
       const type = statusTypeOf(statuses, p.status);
       return type !== 'completed' && type !== 'canceled';
     });
-    if (!this.filters().length && !this.search().trim() && !this.baseFilters().length) return projects;
+    if (!this.filters().length && !this.search().trim() && !this.baseFilters().length)
+      return projects;
     const withTasks = new Set(this.matchingIssues().map((i) => i.projectId));
     return projects.filter((p) => withTasks.has(p.id));
   });
 
   /** Sub-tasks nest under their parent (list and flow layouts; the board shows them as cards). */
   protected readonly nested = computed(() => this.d().layout !== 'board' && this.d().nested);
+  /** One selected lane on narrow screens; desktop retains the complete side-by-side board. */
+  protected readonly activeLane = signal('');
+  protected readonly kanbanColumns = computed(() => {
+    const all = this.rowColumns();
+    if (this.d().layout !== 'board' || !this.vp.isMobile() || all.length < 2) return all;
+    const key = this.activeLane();
+    return all.filter((column) => column.key === key || (!key && column === all[0]));
+  });
   /** The rows each group shows: the matching tasks, as a tree when nested. */
   protected readonly rowColumns = computed<RowColumn[]>(() => {
     if (!this.nested()) {
-      return this.columns().map((c) => ({ key: c.key, items: flatIssueRows(c.items), count: c.items.length }));
+      return this.columns().map((c) => ({
+        key: c.key,
+        items: flatIssueRows(c.items),
+        count: c.items.length,
+      }));
     }
     const byId = this.store.issueById();
     const matching = this.matching();
@@ -948,7 +1231,8 @@ export class IssueBoard {
   /** The rows by task id, to follow ← / → from the focused row. */
   private readonly rowById = computed(() => {
     const map = new Map<string, IssueTreeRow>();
-    for (const c of this.rowColumns()) for (const r of c.items) if (!r.ghost && !map.has(r.id)) map.set(r.id, r);
+    for (const c of this.rowColumns())
+      for (const r of c.items) if (!r.ghost && !map.has(r.id)) map.set(r.id, r);
     return map;
   });
 
@@ -1102,10 +1386,24 @@ export class IssueBoard {
       when: () => this.canEdit() && this.shown() > 0 && !this.typing(),
       run: () => this.selectAll(),
     },
-    { keys: 'f', label: 'Filter tasks', group: 'Tasks', when: () => this.toolbar(), run: () => this.openFilter() },
+    {
+      keys: 'f',
+      label: 'Filter tasks',
+      group: 'Tasks',
+      when: () => this.toolbar(),
+      run: () => this.openFilter(),
+    },
   ]);
 
   constructor() {
+    // Keep the mobile lane selected when filters remove it or saved views switch grouping.
+    effect(() => {
+      const lanes = this.rowColumns();
+      const active = this.activeLane();
+      if (lanes.length && !lanes.some((lane) => lane.key === active)) {
+        this.activeLane.set(lanes[0].key);
+      }
+    });
     // Display options follow the storage key (one set per board context) and persist on change.
     let loadedKey = '';
     effect(() => {
@@ -1113,7 +1411,12 @@ export class IssueBoard {
       const d = this.state();
       if (key !== loadedKey) {
         loadedKey = key;
-        this.state.set(readDisplay(key, untracked(() => this.displayBase())));
+        this.state.set(
+          readDisplay(
+            key,
+            untracked(() => this.displayBase()),
+          ),
+        );
         return;
       }
       writeDisplay(key, d);
@@ -1127,7 +1430,9 @@ export class IssueBoard {
         this.filters.update((f) => {
           let next = f;
           if (project) next = setFilter(next, 'projectId', 'in', [project]);
-          const known = this.store.settings().statuses.issue.some((entry) => entry.id === status || entry.type === status);
+          const known = this.store
+            .settings()
+            .statuses.issue.some((entry) => entry.id === status || entry.type === status);
           if (status && known) next = setFilter(next, 'status', 'in', [status]);
           return next;
         });
@@ -1137,7 +1442,8 @@ export class IssueBoard {
     // user changes is written back (replacing the history entry), so the address is always shareable.
     // `written` is the last state this board put in the URL: seeing it come back changes nothing.
     let written = '';
-    const stateKey = (list: readonly string[], match: string): string => `${list.join('|')}#${match}`;
+    const stateKey = (list: readonly string[], match: string): string =>
+      `${list.join('|')}#${match}`;
     effect(() => {
       if (!this.syncUrl()) return;
       const raw = this.urlFilters();
@@ -1182,8 +1488,13 @@ export class IssueBoard {
       const wanted = this.urlLayout();
       if (!wanted) return;
       untracked(() => {
-        if ((this.layoutChoices() as readonly string[]).includes(wanted)) this.patch({ layout: wanted as IssueLayout });
-        void this.router.navigate([], { queryParams: { layout: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        if ((this.layoutChoices() as readonly string[]).includes(wanted))
+          this.patch({ layout: wanted as IssueLayout });
+        void this.router.navigate([], {
+          queryParams: { layout: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
       });
     });
     // A bound view's filters are the view's: follow them when they change (here, in another tab, or live).
@@ -1204,6 +1515,10 @@ export class IssueBoard {
   }
 
   // ───────────────────────── display ─────────────────────────
+
+  protected toggleBoard(): void {
+    this.patch({ layout: this.d().layout === 'board' ? 'list' : 'board' });
+  }
 
   protected patch(p: Partial<IssueDisplay>): void {
     const { layout, groupBy, sortField, sortDir, ...rest } = p;
@@ -1226,6 +1541,13 @@ export class IssueBoard {
   protected setFilters(filters: ViewFilter[]): void {
     this.filters.set(filters);
     if (this.bound()) this.boundChange.emit({ filters });
+  }
+
+  protected toggleMobileFilter(key: MobileQuickFilter): void {
+    const next = new Set(this.mobileQuick());
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    this.mobileQuick.set(next);
   }
 
   /** Display · Reset: the defaults (a view's own settings, inside a view), on the layout in use. */
