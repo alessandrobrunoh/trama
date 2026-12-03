@@ -12,7 +12,8 @@ use utoipa::OpenApi;
 
 use crate::router::ADMIN;
 use crate::schemas::{
-    CreateLabelBody, CreateStatusBody, MergeLabelBody, UpdateLabelBody, UpdateStatusBody,
+    CreateLabelBody, CreateStatusBody, MergeLabelBody, ReorderStatusesBody, UpdateLabelBody,
+    UpdateStatusBody,
 };
 use crate::{labels, statuses};
 
@@ -24,6 +25,7 @@ use crate::{labels, statuses};
         merge_label,
         remove_label,
         create_status,
+        reorder_statuses,
         update_status,
         remove_status
     ),
@@ -32,6 +34,7 @@ use crate::{labels, statuses};
         UpdateLabelBody,
         MergeLabelBody,
         CreateStatusBody,
+        ReorderStatusesBody,
         UpdateStatusBody
     ))
 )]
@@ -48,6 +51,7 @@ pub(crate) fn routes() -> Routes {
         .post("/w/{slug}/labels/{id}/merge", ADMIN, merge_label)
         .delete("/w/{slug}/labels/{id}", ADMIN, remove_label)
         .post("/w/{slug}/statuses/{subject}", ADMIN, create_status)
+        .post("/w/{slug}/statuses/{subject}/reorder", ADMIN, reorder_statuses)
         .patch("/w/{slug}/statuses/{subject}/{id}", ADMIN, update_status)
         .delete("/w/{slug}/statuses/{subject}/{id}", ADMIN, remove_status)
 }
@@ -182,6 +186,35 @@ async fn create_status(
     let input = body.validate()?;
     let saved = statuses::create(&state, &ctx, &subject, &input).await?;
     Ok((StatusCode::CREATED, Json(WorkspaceWithRole::new(&saved, ctx.role.clone()))))
+}
+
+/// Sets the order a catalog's statuses are listed in everywhere. `ids` names every status once.
+/// Records keep their status and statuses keep their type. Admin.
+#[utoipa::path(
+    post,
+    path = "/api/w/{slug}/statuses/{subject}/reorder",
+    tag = "workspaces",
+    params(
+        ("slug" = String, Path, description = "Workspace slug"),
+        ("subject" = String, Path, description = "issue, project or project_health"),
+    ),
+    request_body = ReorderStatusesBody,
+    responses(
+        (status = 200, description = "The updated workspace", body = WorkspaceWithRole),
+        (status = 400, description = "Unknown subject or status, or a status listed twice"),
+        (status = 403, description = "Not an admin"),
+        (status = 409, description = "The list leaves out a status of the catalog"),
+    )
+)]
+async fn reorder_statuses(
+    ctx: Ctx,
+    State(state): State<AppState>,
+    Path((_slug, subject)): Path<(String, String)>,
+    ApiJson(body): ApiJson<ReorderStatusesBody>,
+) -> Result<Json<WorkspaceWithRole>, AppError> {
+    let ids = body.validate()?;
+    let saved = statuses::reorder(&state, &ctx, &subject, &ids).await?;
+    Ok(Json(WorkspaceWithRole::new(&saved, ctx.role.clone())))
 }
 
 /// Renames or restyles a status. Admin.

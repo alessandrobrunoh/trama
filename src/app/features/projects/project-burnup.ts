@@ -89,7 +89,7 @@ const TONE_DOT: Record<BurnTone, string> = {
     } @else if (scopeRisk()) {
       <!-- v3 "10 · Project · Updates": kicker and legend, the milestones named under the plot -->
       <div class="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
-        <span class="text-foreground font-mono text-[10px] leading-[normal] uppercase">Scope &amp; risk · all milestones</span>
+        <span class="text-foreground font-mono text-[10px] leading-[normal] uppercase">Scope &amp; risk · all releases</span>
         <span class="min-w-0 flex-1"></span>
         <span class="inline-flex items-center gap-1.5">
           <span class="bg-primary h-0.5 w-3.5 shrink-0"></span>

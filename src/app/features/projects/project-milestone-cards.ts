@@ -1,13 +1,32 @@
-// The milestones of a project as v3 "08 · Project" draws them: the next one open as a card (progress bar by
-// status, legend, its open tasks), the others as a line with a thin bar, shipped ones as a single line.
-// The counts and "view all" open the Tasks tab filtered by the milestone.
+// The releases (milestones on the wire) of a project as v3 "08 · Project" draws them: the next one open as a
+// card (progress bar by status, legend, its open tasks), the others as a line with a thin bar, shipped ones as a
+// single line. The counts and "view all" open the Tasks tab filtered by the release.
+// People who manage projects also get "Add release" in the header, the target date on the date text, and a "⋯"
+// per release (rename and description in place, date presets, move up / down, delete with Undo).
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink, type Params } from '@angular/router';
 import { format } from 'date-fns';
+import { LucideDynamicIcon, LucidePlus } from '@lucide/angular';
+import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmInputImports } from '@spartan-ng/helm/input';
+import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { TramaStore, resolveStatusEntry, statusTypeOf, type Issue, type Milestone, type Project } from '../../core';
 import { ActorAvatar } from '../../shared/actor-avatar';
+import { DatePicker } from '../../shared/date-picker';
 import { V3SectionTitle } from '../../shared/v3';
+import { MilestoneActions, isoFromDate } from '../milestones/milestone-actions';
+import { ReleaseMenu } from '../milestones/release-menu';
 import {
   dateOfDay,
   dayOf,
@@ -85,16 +104,34 @@ const OPEN_ORDER: Record<Bucket, number> = { progress: 0, review: 1, todo: 2, do
 @Component({
   selector: 'app-project-milestone-cards',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, ActorAvatar, V3SectionTitle],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    HlmButtonImports,
+    HlmInputImports,
+    HlmTextareaImports,
+    LucideDynamicIcon,
+    ActorAvatar,
+    DatePicker,
+    ReleaseMenu,
+    V3SectionTitle,
+  ],
   host: { class: 'flex flex-col' },
   template: `
-    <v3-section-title title="Milestones" [caption]="caption()" class="pb-2.5" />
+    <v3-section-title title="Releases" [caption]="caption()" class="pb-2.5">
+      @if (canEdit()) {
+        <button hlmBtn type="button" variant="ghost" class="h-[25px]" (click)="startAdd()">
+          <svg [lucideIcon]="plusIcon" [size]="13" aria-hidden="true"></svg>
+          Add release
+        </button>
+      }
+    </v3-section-title>
 
-    @for (c of cards(); track c.ms.id) {
+    @for (c of cards(); track c.ms.id; let index = $index) {
       @let open = isOpen(c);
       @let shipped = c.state === 'done';
       <article
-        class="border-border relative border [&:not(:first-child)]:-mt-px"
+        class="group/release border-border relative border [&:not(:first-child)]:-mt-px"
         [class.bg-card]="open"
         [attr.aria-label]="c.ms.name"
       >
@@ -103,19 +140,56 @@ const OPEN_ORDER: Record<Bucket, number> = { progress: 0, review: 1, todo: 2, do
             @if (!shipped) {
               <span class="size-2.5 shrink-0" [class]="square[c.state]" aria-hidden="true"></span>
             }
-            <button
-              type="button"
-              class="flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none focus-visible:underline"
-              [attr.aria-expanded]="open"
-              (click)="toggle(c)"
-            >
-              <span class="shrink-0 text-[15px] leading-5 font-semibold" [class]="shipped ? 'text-muted-foreground' : 'text-foreground'">{{ c.ms.name }}</span>
-              <span class="text-faint min-w-0 truncate font-mono text-[10.5px] leading-[13px]">{{ shipped ? c.shipped : c.when }}</span>
-              <span class="flex-1"></span>
-              @if (shipped) {
-                <span class="text-muted-foreground shrink-0 font-mono text-[10.5px] leading-[13px]">{{ open ? 'Close summary' : 'Open summary →' }}</span>
+            @if (renaming() === c.ms.id) {
+              <input
+                #nameField
+                hlmInput
+                class="h-7 min-w-0 flex-1 text-[13px]"
+                aria-label="Release name"
+                autocomplete="off"
+                [value]="draft()"
+                (input)="draft.set($any($event.target).value)"
+                (keydown.enter)="commitRename(c.ms)"
+                (keydown.escape)="cancelEdit($event)"
+                (keydown)="$event.stopPropagation()"
+                (blur)="commitRename(c.ms)"
+              />
+            } @else {
+              <button
+                type="button"
+                class="shrink-0 text-left text-[15px] leading-5 font-semibold outline-none focus-visible:underline"
+                [class]="shipped ? 'text-muted-foreground' : 'text-foreground'"
+                [attr.aria-expanded]="open"
+                (click)="toggle(c)"
+              >
+                {{ c.ms.name }}
+              </button>
+              @if (canEdit() && !shipped) {
+                <app-date-picker
+                  class="min-w-0"
+                  [label]="'Target date of ' + c.ms.name"
+                  triggerClass="text-faint hover:text-foreground hover:bg-transparent! -mx-1 min-w-0 rounded-none! px-1 font-mono text-[10.5px] leading-[13px]"
+                  [value]="c.ms.targetDate"
+                  (dateChange)="actions.setDate(c.ms, $event)"
+                >
+                  <span class="truncate">{{ c.when }}</span>
+                </app-date-picker>
+              } @else {
+                <span class="text-faint min-w-0 truncate font-mono text-[10.5px] leading-[13px]">{{ shipped ? c.shipped : c.when }}</span>
               }
-            </button>
+              <!-- The rest of the line opens and closes the card too (the name is the accessible toggle). -->
+              <button
+                type="button"
+                tabindex="-1"
+                aria-hidden="true"
+                class="flex min-w-0 flex-1 items-center justify-end self-stretch outline-none"
+                (click)="toggle(c)"
+              >
+                @if (shipped) {
+                  <span class="text-muted-foreground shrink-0 font-mono text-[10.5px] leading-[13px]">{{ open ? 'Close summary' : 'Open summary →' }}</span>
+                }
+              </button>
+            }
             @if (!shipped) {
               @if (c.issues.length) {
                 <a
@@ -129,7 +203,45 @@ const OPEN_ORDER: Record<Bucket, number> = { progress: 0, review: 1, todo: 2, do
                 <span class="text-foreground shrink-0 font-mono text-[11px] leading-[14px]">{{ c.summary }}</span>
               }
             }
+            @if (canEdit()) {
+              <app-release-menu
+                class="-my-1 -mr-1.5 opacity-0 group-hover/release:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-md:opacity-100"
+                [ms]="c.ms"
+                [index]="index"
+                [count]="cards().length"
+                (rename)="startRename(c.ms)"
+                (describe)="startDescribe(c)"
+              />
+            }
           </div>
+
+          @if (describing() === c.ms.id) {
+            <textarea
+              #descField
+              hlmTextarea
+              rows="2"
+              class="min-h-0 resize-none text-[12.5px] leading-[18px]"
+              aria-label="Release description"
+              placeholder="What this release is for. Enter saves, Esc cancels."
+              [value]="draft()"
+              (input)="draft.set($any($event.target).value)"
+              (keydown.enter)="commitDescribe($event, c.ms)"
+              (keydown.escape)="cancelEdit($event)"
+              (keydown)="$event.stopPropagation()"
+              (blur)="commitDescribe(null, c.ms)"
+            ></textarea>
+          } @else if (open && c.ms.description) {
+            <button
+              type="button"
+              class="text-muted-foreground text-left text-[12.5px] leading-[18px] whitespace-pre-line outline-none focus-visible:underline disabled:cursor-default"
+              [class.mt-1.5]="shipped"
+              [disabled]="!canEdit()"
+              [attr.aria-label]="canEdit() ? 'Edit the description of ' + c.ms.name : null"
+              (click)="startDescribe(c)"
+            >
+              {{ c.ms.description }}
+            </button>
+          }
 
           @if (!shipped) {
             @if (open) {
@@ -184,7 +296,7 @@ const OPEN_ORDER: Record<Bucket, number> = { progress: 0, review: 1, todo: 2, do
                   Nothing open.
                   <a class="hover:text-foreground underline underline-offset-2" [routerLink]="projectLink()" [queryParams]="query(c)">View all {{ c.issues.length }}</a>
                 } @else {
-                  No tasks in this milestone.
+                  No tasks in this release. Set it from a task's Release property.
                 }
               </p>
             }
@@ -193,8 +305,37 @@ const OPEN_ORDER: Record<Bucket, number> = { progress: 0, review: 1, todo: 2, do
       </article>
     }
 
-    @if (!cards().length) {
-      <p class="text-faint border-border border px-4 py-3 font-mono text-[10.5px]">No milestones yet.</p>
+    @if (adding()) {
+      <div class="border-border flex min-h-[46px] items-center gap-2.5 border px-4 py-2 [&:not(:first-child)]:-mt-px">
+        <span class="bg-faint size-2.5 shrink-0" aria-hidden="true"></span>
+        <input
+          #newField
+          hlmInput
+          class="h-7 min-w-0 flex-1 text-[13px]"
+          placeholder="Release name, Enter to add"
+          aria-label="New release name"
+          autocomplete="off"
+          [value]="newName()"
+          (input)="newName.set($any($event.target).value)"
+          (keydown.enter)="add()"
+          (keydown.escape)="closeAdd($event)"
+          (keydown)="$event.stopPropagation()"
+        />
+        <app-date-picker
+          class="shrink-0"
+          label="Target date of the new release"
+          align="end"
+          triggerClass="h-7 px-2 font-mono text-[10.5px] rounded-none!"
+          [value]="newDateIso()"
+          (dateChange)="newDate.set($event)"
+        >
+          <span [class]="newDate() ? 'text-foreground' : 'text-faint'">{{ newDateText() }}</span>
+        </app-date-picker>
+        <button hlmBtn type="button" size="sm" class="h-7" [disabled]="!newName().trim()" (click)="add()">Add</button>
+        <button hlmBtn type="button" variant="ghost" size="sm" class="h-7" (click)="closeAdd()">Cancel</button>
+      </div>
+    } @else if (!cards().length) {
+      <p class="text-faint border-border border px-4 py-3 font-mono text-[10.5px]">No releases yet.</p>
     }
 
     <ng-template #task let-i>
@@ -223,11 +364,44 @@ const OPEN_ORDER: Record<Bucket, number> = { progress: 0, review: 1, todo: 2, do
 export class ProjectMilestoneCards {
   private readonly store = inject(TramaStore);
   private readonly info = inject(MilestoneInfo);
+  protected readonly actions = inject(MilestoneActions);
 
   readonly project = input.required<Project>();
 
   protected readonly square = SQUARE;
   protected readonly openVisible = OPEN_VISIBLE;
+  protected readonly plusIcon = LucidePlus;
+
+  protected readonly canEdit = computed(() => this.store.allowed('manageProjects'));
+
+  /** The release being renamed / described in place (one at a time), and the text being typed. */
+  protected readonly renaming = signal<string | null>(null);
+  protected readonly describing = signal<string | null>(null);
+  protected readonly draft = signal('');
+  private skipBlur = false;
+
+  /** The "Add release" row. */
+  protected readonly adding = signal(false);
+  protected readonly newName = signal('');
+  protected readonly newDate = signal<Date | null>(null);
+  protected readonly newDateIso = computed(() => this.newDate()?.toISOString());
+  protected readonly newDateText = computed(() => {
+    const d = this.newDate();
+    return d ? format(d, 'MMM d') : 'Target date';
+  });
+
+  private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
+  private readonly descField = viewChild<ElementRef<HTMLTextAreaElement>>('descField');
+  private readonly newField = viewChild<ElementRef<HTMLInputElement>>('newField');
+
+  constructor() {
+    effect(() => {
+      const el = this.nameField()?.nativeElement;
+      if (el) (el.focus(), el.select());
+    });
+    effect(() => this.descField()?.nativeElement.focus());
+    effect(() => this.newField()?.nativeElement.focus());
+  }
 
   protected readonly slug = computed(() => this.store.slug() ?? '');
   protected readonly projectLink = computed(() => ['/', this.slug(), 'projects', this.project().id]);
@@ -326,6 +500,68 @@ export class ProjectMilestoneCards {
   /** The project's Tasks tab, filtered by this milestone (and by the status bucket when given). */
   protected query(c: Card, bucket?: Bucket): Params {
     return tasksQuery({ milestone: c.ms.id, status: bucket ? BUCKET_STATUS[bucket] : [] });
+  }
+
+  // ───────────────────────── editing ─────────────────────────
+
+  protected startAdd(): void {
+    this.newName.set('');
+    this.newDate.set(null);
+    this.adding.set(true);
+  }
+
+  protected closeAdd(event?: Event): void {
+    event?.stopPropagation();
+    this.adding.set(false);
+  }
+
+  /** Enter adds the release and keeps the row open for the next one. */
+  protected async add(): Promise<void> {
+    const name = this.newName().trim();
+    if (!name) return;
+    const date = this.newDate();
+    this.newName.set('');
+    this.newDate.set(null);
+    await this.actions.create(this.project().id, name, date ? isoFromDate(date) : undefined);
+    this.newField()?.nativeElement.focus();
+  }
+
+  protected startRename(ms: Milestone): void {
+    this.describing.set(null);
+    this.draft.set(ms.name);
+    this.renaming.set(ms.id);
+  }
+
+  protected commitRename(ms: Milestone): void {
+    if (this.renaming() !== ms.id || this.skipBlur) return;
+    this.renaming.set(null);
+    this.actions.rename(ms, this.draft());
+  }
+
+  protected startDescribe(c: Card): void {
+    if (!this.canEdit()) return;
+    this.renaming.set(null);
+    this.draft.set(c.ms.description ?? '');
+    this.describing.set(c.ms.id);
+    if (!this.isOpen(c)) this.toggle(c);
+  }
+
+  /** Enter saves (Shift+Enter is a new line); blur saves too. */
+  protected commitDescribe(event: Event | null, ms: Milestone): void {
+    if (event instanceof KeyboardEvent && event.shiftKey) return;
+    event?.preventDefault();
+    if (this.describing() !== ms.id || this.skipBlur) return;
+    this.describing.set(null);
+    if (this.draft().trim() !== (ms.description ?? '').trim()) this.actions.setDescription(ms, this.draft());
+  }
+
+  /** Esc leaves the field without saving (its blur must not save either). */
+  protected cancelEdit(event: Event): void {
+    event.stopPropagation();
+    this.skipBlur = true;
+    this.renaming.set(null);
+    this.describing.set(null);
+    queueMicrotask(() => (this.skipBlur = false));
   }
 
 }

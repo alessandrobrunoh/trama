@@ -1828,6 +1828,31 @@ export interface ApiToken {
   expiresAt?: ISODate;
 }
 
+/** One request an API token made. */
+export interface TokenRequest {
+  at: ISODate;
+  method: string;
+  /** Request path, without the query string. */
+  path: string;
+  /** The status it was answered with, refusals (401/403/429) included. */
+  status: number;
+}
+
+/** Writes an API token made on one day. */
+export interface TokenUsageDay {
+  /** `YYYY-MM-DD`. */
+  day: string;
+  writes: number;
+}
+
+/** What an API token has been doing (`GET /w/:slug/tokens/:id/activity`). */
+export interface TokenActivity {
+  /** Newest first; the API keeps the latest 200 per token. */
+  requests: TokenRequest[];
+  /** Days with writes in the last 30 days, oldest first. */
+  usage: TokenUsageDay[];
+}
+
 // ───────────────────────────── Integrations ─────────────────────────────
 
 /** Who owns a connection: a whole workspace (admins manage it) or one person. */

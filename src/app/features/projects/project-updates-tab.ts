@@ -241,7 +241,7 @@ interface PastSection {
 
       @if (next(); as n) {
         <section class="border-border flex flex-col gap-2.5 border-b px-5 py-4">
-          <span class="text-foreground font-mono text-[10px] leading-[normal] uppercase">Next milestone</span>
+          <span class="text-foreground font-mono text-[10px] leading-[normal] uppercase">Next release</span>
           <span class="font-title text-foreground text-[17px] leading-[normal]">{{ n.name }}</span>
           <span class="text-faint font-mono text-[10px] leading-[normal]">{{ n.meta }}</span>
           @if (n.description) {

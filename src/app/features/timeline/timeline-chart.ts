@@ -663,7 +663,7 @@ export class TimelineChart {
           sort: [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, '￿'],
           group: {
             ...base,
-            label: byMilestone ? 'No milestone' : 'No project',
+            label: byMilestone ? 'No release' : 'No project',
             color: 'var(--border-strong)',
             markers: [],
           },

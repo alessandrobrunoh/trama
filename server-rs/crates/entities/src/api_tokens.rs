@@ -32,6 +32,8 @@ pub struct Model {
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {
+    #[sea_orm(has_many = "super::api_token_requests::Entity")]
+    ApiTokenRequests,
     #[sea_orm(has_many = "super::api_token_usage::Entity")]
     ApiTokenUsage,
     #[sea_orm(
@@ -42,6 +44,12 @@ pub enum Relation {
         on_delete = "Cascade"
     )]
     Workspaces,
+}
+
+impl Related<super::api_token_requests::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::ApiTokenRequests.def()
+    }
 }
 
 impl Related<super::api_token_usage::Entity> for Entity {

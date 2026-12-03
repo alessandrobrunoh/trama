@@ -1,6 +1,6 @@
 // Field registry for saved views / list screens: which fields can be filtered, sorted and
 // grouped per entity, and how to read their value(s) from an item.
-import type { Issue, Project, ViewEntity } from '../contracts/domain';
+import type { Issue, Project, StatusEntry, ViewEntity } from '../contracts/domain';
 import {
   ISSUE_KIND_META,
   ISSUE_STATUS_META,
@@ -20,6 +20,8 @@ export interface QueryContext {
   now?: Date;
   /** Ids of the tasks that have sub-tasks (the `subtasks` field). */
   subtaskParents?: ReadonlySet<string>;
+  /** The workspace's status catalogs: status sorts and groups follow their order. */
+  statuses?: { issue: readonly StatusEntry[]; project: readonly StatusEntry[] };
 }
 
 export type FieldKind = 'enum' | 'id' | 'multi-id' | 'tags' | 'text' | 'date' | 'number';
@@ -50,7 +52,7 @@ export const FIELD_DEFS: Record<ViewEntity, readonly FieldDef[]> = {
     { field: 'priority', label: 'Priority', kind: 'enum', values: keysByOrder(PRIORITY_META), sortable: true, groupable: true },
     { field: 'source', label: 'Source', kind: 'enum', values: ['manual', 'github', 'gitlab', 'linear', 'email', 'api', 'agent'], sortable: false, groupable: true },
     { field: 'projectId', label: 'Project', kind: 'id', refersTo: 'project', sortable: false, groupable: true },
-    { field: 'milestoneIds', label: 'Milestone', kind: 'multi-id', refersTo: 'milestone', sortable: false, groupable: false },
+    { field: 'milestoneIds', label: 'Release', kind: 'multi-id', refersTo: 'milestone', sortable: false, groupable: false },
     { field: 'labels', label: 'Labels', kind: 'tags', sortable: false, groupable: false },
     { field: 'title', label: 'Title', kind: 'text', sortable: true, groupable: false },
     { field: 'createdAt', label: 'Created', kind: 'date', sortable: true, groupable: false },

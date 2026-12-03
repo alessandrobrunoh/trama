@@ -99,7 +99,8 @@ Invitation links are `APP_URL/invite/<token>` and last 7 days. Emails need `SMTP
 | `GET /w/:slug/tokens` | member | Admins see all tokens, others only their own. `ApiToken[]` (never contains the hash). |
 | `POST /w/:slug/tokens` | member (user) | `{ name, scope?, permissions?, limits?, expiresAt?, agentId? }` → `201 { token: ApiToken, secret }`. Without `agentId` the token acts as you; with `agentId` (admin only) it acts as that agent. See _Custom tokens_ below. |
 | `GET /auth/token` | API token | `{ token, actor, workspace: { id, slug, name }, permissions }`: what the calling token is. Used by the MCP server. |
-| `DELETE /w/:slug/tokens/:id` | own or admin | revoke |
+| `DELETE /w/:slug/tokens/:id` | own or admin | revoke (its request log goes with it) |
+| `GET /w/:slug/tokens/:id/activity` | own or admin | `{ requests: [{ at, method, path, status }], usage: [{ day, writes }] }`. `requests`: the token's latest 200 requests, newest first, refusals (403, 429…) included; the path has no query string. `usage`: days with writes in the last 30 days, oldest first. Not available to custom tokens. |
 
 ## Workspace snapshot
 

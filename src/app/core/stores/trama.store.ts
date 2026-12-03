@@ -50,6 +50,7 @@ import type {
   ActorType,
   Agent,
   ApiToken,
+  TokenActivity,
   Artifact,
   AttentionItem,
   AttentionKind,
@@ -79,9 +80,10 @@ import type {
   WorkspaceLabel,
   WorkspaceSnapshot,
 } from '../contracts/domain';
-import type { Capability, ShareLevel } from '../contracts/domain';
+import type { Capability, ShareLevel, StatusSubject } from '../contracts/domain';
 import {
   GUEST_ROLE_ID,
+  STATUS_CATALOG_KEY,
   findWorkspaceRole,
   resolveWorkspaceSettings,
   roleCanWrite,
@@ -1377,6 +1379,31 @@ export class TramaStore {
     }).then((r) => !!r);
   }
 
+  /**
+   * Set the order a catalog's statuses are listed in everywhere (admin). `ids` names every status once.
+   * The new order shows at once and is undone if the API refuses it.
+   */
+  async reorderStatuses(subject: StatusSubject, ids: readonly ID[]): Promise<boolean> {
+    const key = STATUS_CATALOG_KEY[subject];
+    const entries = this.settings().statuses[key];
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const next = ids.map((id) => byId.get(id)).filter((entry) => !!entry);
+    if (next.length !== entries.length || next.every((entry, i) => entry === entries[i])) return false;
+    const before = this._workspace();
+    this._workspace.update((cur) =>
+      cur
+        ? {
+            ...cur,
+            settings: { ...cur.settings, statuses: { ...this.settings().statuses, [key]: next } },
+          }
+        : cur,
+    );
+    return this.write('reorder statuses', (s) => this.api.workspaces.reorderStatuses(s, subject, ids), {
+      tx: { rollback: () => this._workspace.set(before) },
+      onResult: (ws) => this.applyWorkspace(ws),
+    }).then((r) => !!r);
+  }
+
   /** Remove a status that nothing uses, unless it is the last of its type (admin). */
   async deleteStatus(subject: string, id: ID): Promise<boolean> {
     return this.write('remove status', (s) => this.api.workspaces.deleteStatus(s, subject, id), {
@@ -1517,6 +1544,18 @@ export class TramaStore {
     return this.write('create token', (s) => this.api.tokens.create(s, input), {
       onResult: (r) => this.upsert(this._tokens, r.token),
     });
+  }
+
+  /** A token's newest requests and daily writes; `undefined` (with a toast) when it fails. */
+  async tokenActivity(id: ID): Promise<TokenActivity | undefined> {
+    const slug = this.slug();
+    if (!slug) return undefined;
+    try {
+      return await this.api.tokens.activity(slug, id);
+    } catch (e) {
+      this.notifier.error('Could not load token activity', { description: ApiError.from(e).message });
+      return undefined;
+    }
   }
 
   async deleteToken(id: ID): Promise<boolean> {

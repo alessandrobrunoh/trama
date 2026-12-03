@@ -15,7 +15,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::Utc;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, Set, Statement,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, Set, Statement,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -27,7 +28,7 @@ use trama_contracts::roles::{
 use trama_core::AppError;
 use trama_core::ids::uid;
 use trama_core::time::to_iso;
-use trama_entities::api_tokens;
+use trama_entities::{api_token_requests, api_token_usage, api_tokens};
 use utoipa::ToSchema;
 
 use crate::context::AuthToken;
@@ -221,7 +222,7 @@ pub async fn create_token<C: ConnectionTrait>(
     Ok((row, secret))
 }
 
-/// Deletes a token (and, through the foreign key, its usage counters).
+/// Deletes a token (and, through the foreign keys, its usage counters and request log).
 ///
 /// # Errors
 ///
@@ -229,6 +230,118 @@ pub async fn create_token<C: ConnectionTrait>(
 pub async fn revoke<C: ConnectionTrait>(db: &C, id: &str) -> Result<(), DbErr> {
     api_tokens::Entity::delete_many().filter(api_tokens::Column::Id.eq(id)).exec(db).await?;
     Ok(())
+}
+
+/// Requests kept per token for its activity view; older ones are pruned as new ones arrive.
+pub const KEPT_REQUESTS: u64 = 200;
+/// Days of daily write counts the activity view returns, today included.
+pub const USAGE_DAYS: i64 = 30;
+/// Longest stored request path, in characters.
+const MAX_PATH: usize = 500;
+
+/// Records one request a token made (its method, path without the query, and the status it got),
+/// then drops that token's requests beyond the newest [`KEPT_REQUESTS`].
+///
+/// # Errors
+///
+/// The database error.
+pub async fn record_request<C: ConnectionTrait>(
+    db: &C,
+    token_id: &str,
+    method: &str,
+    path: &str,
+    status: u16,
+) -> Result<(), DbErr> {
+    api_token_requests::Entity::insert(api_token_requests::ActiveModel {
+        id: Set(uid("tq")),
+        token_id: Set(token_id.to_owned()),
+        at: Set(Utc::now().fixed_offset()),
+        method: Set(method.to_owned()),
+        path: Set(path.chars().take(MAX_PATH).collect()),
+        status: Set(i16::try_from(status).unwrap_or(i16::MAX)),
+    })
+    .exec_without_returning(db)
+    .await?;
+    // everything older than the KEPT_REQUESTS-th newest request goes
+    db.execute_raw(Statement::from_sql_and_values(
+        db.get_database_backend(),
+        format!(
+            r#"DELETE FROM api_token_requests WHERE "tokenId" = $1 AND "at" < (
+                 SELECT "at" FROM api_token_requests WHERE "tokenId" = $1
+                 ORDER BY "at" DESC OFFSET {} LIMIT 1)"#,
+            KEPT_REQUESTS - 1
+        ),
+        vec![token_id.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
+/// One request a token made.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenRequestView {
+    /// When it arrived.
+    pub at: String,
+    /// HTTP method.
+    pub method: String,
+    /// Request path, without the query string.
+    pub path: String,
+    /// The status it was answered with, refusals (401/403/429) included.
+    pub status: u16,
+}
+
+/// Writes a token made on one day.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenUsageDay {
+    /// `YYYY-MM-DD`.
+    pub day: String,
+    /// Writes counted toward the daily cap.
+    pub writes: i32,
+}
+
+/// What a token has been doing: its newest requests and its daily writes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenActivity {
+    /// Newest first, at most [`KEPT_REQUESTS`].
+    pub requests: Vec<TokenRequestView>,
+    /// Days with writes in the last [`USAGE_DAYS`] days, oldest first.
+    pub usage: Vec<TokenUsageDay>,
+}
+
+/// The activity of one token (see [`TokenActivity`]). The caller checks access to the token.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn activity<C: ConnectionTrait>(db: &C, token_id: &str) -> Result<TokenActivity, DbErr> {
+    let requests = api_token_requests::Entity::find()
+        .filter(api_token_requests::Column::TokenId.eq(token_id))
+        .order_by_desc(api_token_requests::Column::At)
+        .limit(KEPT_REQUESTS)
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|r| TokenRequestView {
+            at: to_iso(&r.at),
+            method: r.method,
+            path: r.path,
+            status: u16::try_from(r.status).unwrap_or_default(),
+        })
+        .collect();
+    let since = Utc::now().date_naive() - chrono::TimeDelta::days(USAGE_DAYS - 1);
+    let usage = api_token_usage::Entity::find()
+        .filter(api_token_usage::Column::TokenId.eq(token_id))
+        .filter(api_token_usage::Column::Day.gte(since))
+        .order_by_asc(api_token_usage::Column::Day)
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|u| TokenUsageDay { day: u.day.to_string(), writes: u.writes })
+        .collect();
+    Ok(TokenActivity { requests, usage })
 }
 
 /// Resolves a bearer secret to its unexpired token, touching `lastUsedAt` at most once a

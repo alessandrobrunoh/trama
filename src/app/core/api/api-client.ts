@@ -16,6 +16,7 @@ import type {
   AttentionItem,
   Artifact,
   ApiToken,
+  TokenActivity,
   Comment,
   CommentPage,
   SnapshotCommentsMode,
@@ -274,6 +275,9 @@ export class ApiClient {
     deleteLabel: (slug: string, id: ID) => this.del<Workspace>(`${this.w(slug)}/labels/${id}`),
     createStatus: (slug: string, subject: string, input: CreateStatusInput) =>
       this.post<Workspace>(`${this.w(slug)}/statuses/${subject}`, input),
+    /** `ids` names every status of the catalog once, in the new order. */
+    reorderStatuses: (slug: string, subject: string, ids: readonly ID[]) =>
+      this.post<Workspace>(`${this.w(slug)}/statuses/${subject}/reorder`, { ids }),
     updateStatus: (slug: string, subject: string, id: ID, input: UpdateStatusInput) =>
       this.patch<Workspace>(`${this.w(slug)}/statuses/${subject}/${id}`, input),
     deleteStatus: (slug: string, subject: string, id: ID) =>
@@ -425,6 +429,7 @@ export class ApiClient {
       return { token: token as unknown as ApiToken, secret: String(secret ?? '') };
     },
     remove: (slug: string, id: ID) => this.del(`${this.w(slug)}/tokens/${id}`),
+    activity: (slug: string, id: ID) => this.get<TokenActivity>(`${this.w(slug)}/tokens/${id}/activity`),
   };
 
   /**

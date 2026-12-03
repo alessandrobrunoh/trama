@@ -1,6 +1,7 @@
-// Milestone writes shared by the project page, issue rows, the issue property and the timeline:
-// create / rename / dates / delete (confirmed, with Undo) / reorder and assigning issues. Milestones belong to a
-// project, and an issue is in at most one milestone per project, so assigning replaces the previous one.
+// Milestone writes shared by the project page, the task's Release property, the command palette and the
+// project settings: create / rename / dates / delete (confirmed, with Undo) / reorder and assigning issues.
+// Milestones belong to a project, and an issue is in at most one milestone per project, so assigning replaces
+// the previous one. The UI calls them releases; the API, contracts and store keep `milestone`.
 import { Injectable, inject } from '@angular/core';
 import { TramaStore, Notifier, UiStore, type Issue, type Milestone } from '../../core';
 import type { PickOption } from '../../shared/picker';
@@ -55,10 +56,10 @@ export class MilestoneActions {
   remove(ms: Milestone): void {
     const count = (this.store.issuesByMilestone().get(ms.id) ?? []).length;
     this.ui.setConfirmDelete({
-      title: `Delete milestone “${ms.name}”?`,
+      title: `Delete release “${ms.name}”?`,
       description: count
-        ? `${count} task${count === 1 ? '' : 's'} will no longer be in a milestone. The tasks themselves stay.`
-        : 'The milestone is removed.',
+        ? `${count} task${count === 1 ? '' : 's'} will no longer be in a release. The tasks themselves stay.`
+        : 'The release is removed.',
       onConfirm: () => this.performRemove(ms),
     });
   }
@@ -66,8 +67,8 @@ export class MilestoneActions {
   private async performRemove(ms: Milestone): Promise<void> {
     const issueIds = (this.store.issuesByMilestone().get(ms.id) ?? []).map((i) => i.id);
     if (!(await this.store.deleteMilestone(ms.id))) return;
-    this.notify.success(`Deleted milestone “${ms.name}”`, {
-      description: issueIds.length ? `${issueIds.length} task${issueIds.length === 1 ? '' : 's'} no longer in a milestone.` : undefined,
+    this.notify.success(`Deleted release “${ms.name}”`, {
+      description: issueIds.length ? `${issueIds.length} task${issueIds.length === 1 ? '' : 's'} no longer in a release.` : undefined,
       action: {
         label: 'Undo',
         run: async () => {
@@ -106,13 +107,12 @@ export class MilestoneActions {
     return undefined;
   }
 
-  /** Picker options for one project's milestones. */
+  /** Picker options for one project's milestones, in their order. */
   options(projectId: string): PickOption[] {
-    return (this.store.milestonesByProject().get(projectId) ?? []).map((m, i) => ({
+    return (this.store.milestonesByProject().get(projectId) ?? []).map((m) => ({
       value: m.id,
       label: m.name,
-      hint: m.targetDate ? shortDay(m.targetDate) : `M${i + 1}`,
-      search: `M${i + 1} ${m.name}`,
+      hint: m.targetDate ? shortDay(m.targetDate) : undefined,
     }));
   }
 }

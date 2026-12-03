@@ -130,7 +130,7 @@ const FILTER_LABEL: Record<string, string> = {
   assigneeId: 'Assignee',
   labels: 'Label',
   projectId: 'Project',
-  milestoneIds: 'Milestone',
+  milestoneIds: 'Release',
 };
 
 /** `ListStateStore.remember` under a key that can change with an input (one board per context). */
@@ -984,11 +984,11 @@ export class IssueBoard {
   );
   private anchor: string | null = null;
 
-  /** What the filters read besides the task: today, and which tasks have sub-tasks. */
+  /** What the filters read besides the task: today, which tasks have sub-tasks, and the status order. */
   protected readonly queryCtx = computed<QueryContext>(() => {
     const parents = new Set<string>();
     for (const i of this.issues()) if (i.parentId) parents.add(i.parentId);
-    return { now: new Date(), subtaskParents: parents };
+    return { now: new Date(), subtaskParents: parents, statuses: this.store.settings().statuses };
   });
   /** Layouts the Display menu offers (it shows the switch when there are two). */
   protected readonly layoutChoices = computed<readonly IssueLayout[]>(() =>
@@ -1171,9 +1171,7 @@ export class IssueBoard {
 
   protected readonly timeline = viewChild(TimelineChart);
   protected readonly zooms = ZOOMS;
-  protected readonly bandLabel = computed(() =>
-    this.d().timelineGroup === 'project' ? 'Project' : 'Milestone',
-  );
+  protected readonly bandLabel = computed(() => (this.d().timelineGroup === 'project' ? 'Project' : 'Release'));
   /** The bar colours, named after the workspace's own statuses. */
   protected readonly legend = computed(() => {
     const statuses = this.store.settings().statuses.issue;

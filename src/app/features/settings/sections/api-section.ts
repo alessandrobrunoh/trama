@@ -6,7 +6,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { Clipboard } from '../../../core/notify/notifier';
 import { TramaStore } from '../../../core/stores/trama.store';
 import { UiStore } from '../../../core/stores/ui.store';
-import { DEFAULT_TOKEN_LIMITS, MAX_TOKEN_LIMITS, TOKEN_SCOPES, type ApiPermission, type ApiToken, type TokenLimits, type TokenScope } from '../../../core/contracts/domain';
+import { DEFAULT_TOKEN_LIMITS, MAX_TOKEN_LIMITS, TOKEN_SCOPES, type ApiPermission, type ApiToken, type TokenActivity, type TokenLimits, type TokenScope } from '../../../core/contracts/domain';
 import { FullDatePipe, RelativeTimePipe } from '../../../shared/pipes';
 import { AppSelect, type Option } from '../../create/form-kit';
 import { ConnectSnippets } from './connect-snippets';
@@ -21,6 +21,9 @@ const EXPIRY: Option[] = [
   { value: '90', label: '90 days' },
   { value: '365', label: '1 year' },
 ];
+
+/** Days of writes the activity panel charts (the API returns the same window). */
+const USAGE_DAYS = 30;
 
 /** Columns of the token table from the md breakpoint up (token, acts as, scope, limit, expires, last used, action). */
 const COLS = 'md:grid md:grid-cols-[minmax(0,1fr)_120px_104px_104px_32px]';
@@ -145,10 +148,16 @@ const COLS = 'md:grid md:grid-cols-[minmax(0,1fr)_120px_104px_104px_32px]';
       </div>
       @for (t of tokens(); track t.id) {
         <div class="border-border flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t px-4 py-2.5 first:border-t-0 md:first:border-t" [class]="cols">
-          <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="text-foreground truncate text-[13px]">{{ t.name }}</span>
+          <button
+            type="button"
+            class="focus-visible:ring-ring/50 flex min-w-0 flex-col items-start gap-0.5 text-left outline-none focus-visible:ring-2"
+            [attr.aria-expanded]="openId() === t.id"
+            [attr.aria-controls]="'token-activity-' + t.id"
+            (click)="toggleActivity(t)"
+          >
+            <span class="text-foreground max-w-full truncate text-[13px] hover:underline hover:underline-offset-4">{{ t.name }}</span>
             <span class="text-faint font-mono text-[10.5px]">{{ t.prefix }}</span>
-          </div>
+          </button>
           <span>
             <span class="border-border bg-secondary text-text-2 inline-block border px-[7px] py-0.5 font-mono text-[11px]" [title]="scopeTitle(t)">{{ scopeInfo(t.scope).label }}@if (t.permissions) { · {{ t.permissions.length }} }</span>
           </span>
@@ -173,11 +182,50 @@ const COLS = 'md:grid md:grid-cols-[minmax(0,1fr)_120px_104px_104px_32px]';
             </button>
             <ng-template #tokenMenu>
               <hlm-dropdown-menu class="w-40">
+                <button hlmDropdownMenuItem (triggered)="toggleActivity(t)">{{ openId() === t.id ? 'Hide activity' : 'Activity' }}</button>
                 <button hlmDropdownMenuItem variant="destructive" (triggered)="revoke(t)">Revoke</button>
               </hlm-dropdown-menu>
             </ng-template>
           </span>
         </div>
+        @if (openId() === t.id) {
+          <div [id]="'token-activity-' + t.id" class="border-border bg-bg-deep flex flex-col gap-3.5 border-t px-4 py-3.5">
+            @if (activity(); as a) {
+              <div class="flex flex-col gap-1.5">
+                <div class="text-faint flex items-baseline gap-4 font-mono text-[10.5px]">
+                  <span>WRITES · {{ usageDays }} DAYS</span>
+                  <span class="text-foreground">{{ totalWrites(a) }}</span>
+                </div>
+                <div class="flex h-8 items-end gap-px" role="img" [attr.aria-label]="totalWrites(a) + ' writes in the last ' + usageDays + ' days'">
+                  @for (b of usageBars(a); track b.day) {
+                    <span class="flex h-full flex-1 items-end" [title]="b.day + ': ' + b.writes + (b.writes === 1 ? ' write' : ' writes')">
+                      <span class="w-full" [class]="b.writes ? 'bg-primary/70' : 'bg-border h-px'" [style.height.%]="b.writes ? b.height : null"></span>
+                    </span>
+                  }
+                </div>
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <div class="text-faint font-mono text-[10.5px]">RECENT REQUESTS</div>
+                @if (a.requests.length) {
+                  <div class="flex max-h-72 flex-col overflow-y-auto">
+                    @for (r of a.requests; track $index) {
+                      <div class="grid grid-cols-[104px_52px_minmax(0,1fr)_32px] items-center gap-3 py-1 font-mono text-[11px]">
+                        <span class="text-muted-foreground" [title]="r.at | fullDate">{{ r.at | relativeTime }}</span>
+                        <span class="text-text-2">{{ r.method }}</span>
+                        <span class="text-foreground truncate" [title]="r.path">{{ r.path }}</span>
+                        <span class="text-right" [class]="statusClass(r.status)">{{ r.status }}</span>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="text-faint py-2 font-mono text-[11px]">No requests yet. Requests made with this token show up here.</div>
+                }
+              </div>
+            } @else {
+              <div class="text-faint font-mono text-[11px]">Loading activity…</div>
+            }
+          </div>
+        }
       } @empty {
         <div class="text-faint px-4 py-8 text-center font-mono text-[11.5px]">No tokens yet.</div>
       }
@@ -215,6 +263,7 @@ export class ApiSection {
 
   protected readonly field = SETTINGS_FIELD;
   protected readonly cols = COLS;
+  protected readonly usageDays = USAGE_DAYS;
   protected readonly plusIcon = LucidePlus;
   protected readonly moreIcon = LucideEllipsis;
   protected readonly created = LucideCircleCheck;
@@ -229,6 +278,8 @@ export class ApiSection {
   protected readonly expiresIn = signal('');
   protected readonly busy = signal(false);
   protected readonly secret = signal<string | null>(null);
+  /** The token the secret banner belongs to. */
+  private createdId: string | null = null;
   protected readonly canAdmin = computed(() => this.store.can('admin'));
   protected readonly canCreate = computed(() => this.store.allowed('manageTokens'));
   protected readonly canAgents = computed(() => this.store.allowed('manageAgents'));
@@ -247,6 +298,10 @@ export class ApiSection {
     ...(this.canAgents() ? this.store.agents().map((a) => ({ value: a.id, label: a.name, hint: 'agent' })) : []),
   ]);
   protected readonly tokens = computed(() => [...this.store.tokens()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
+  /** The token whose activity panel is open. */
+  protected readonly openId = signal<string | null>(null);
+  /** Its activity; `null` while loading. */
+  protected readonly activity = signal<TokenActivity | null>(null);
   private readonly now = Date.now();
 
   constructor() {
@@ -329,6 +384,7 @@ export class ApiSection {
     if (created) {
       this.cancel();
       this.createdName.set(created.token.name);
+      this.createdId = created.token.id;
       this.secret.set(created.secret);
     }
   }
@@ -339,8 +395,48 @@ export class ApiSection {
       description: 'Anything using this token loses access immediately.',
       confirmLabel: 'Revoke',
       onConfirm: async () => {
-        await this.store.deleteToken(t.id);
+        if (!(await this.store.deleteToken(t.id))) return;
+        if (this.openId() === t.id) this.openId.set(null);
+        // the one-time secret of a token that no longer exists is useless
+        if (this.createdId === t.id) this.secret.set(null);
       },
     });
+  }
+
+  /** Opens (or closes) the activity panel under a token's row and loads its activity. */
+  protected async toggleActivity(t: ApiToken): Promise<void> {
+    if (this.openId() === t.id) {
+      this.openId.set(null);
+      return;
+    }
+    this.openId.set(t.id);
+    this.activity.set(null);
+    const loaded = await this.store.tokenActivity(t.id);
+    if (this.openId() !== t.id) return;
+    if (loaded) this.activity.set(loaded);
+    else this.openId.set(null);
+  }
+
+  /** The last {@link USAGE_DAYS} days, oldest first, with the writes of each (0 when none). */
+  protected usageBars(a: TokenActivity): { day: string; writes: number; height: number }[] {
+    const byDay = new Map(a.usage.map((u) => [u.day, u.writes]));
+    const days = Array.from({ length: USAGE_DAYS }, (_, i) =>
+      new Date(this.now - (USAGE_DAYS - 1 - i) * 86_400_000).toISOString().slice(0, 10),
+    );
+    const max = Math.max(1, ...days.map((d) => byDay.get(d) ?? 0));
+    return days.map((day) => {
+      const writes = byDay.get(day) ?? 0;
+      return { day, writes, height: writes ? Math.max(8, Math.round((writes / max) * 100)) : 0 };
+    });
+  }
+
+  protected totalWrites(a: TokenActivity): number {
+    return a.usage.reduce((sum, u) => sum + u.writes, 0);
+  }
+
+  protected statusClass(status: number): string {
+    if (status === 429) return 'text-yellow';
+    if (status >= 400) return 'text-red';
+    return 'text-green';
   }
 }

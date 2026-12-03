@@ -27,6 +27,7 @@ import {
   type Priority,
   type Project,
   type Queryable,
+  type QueryContext,
   type ViewFilter,
   type ViewLayout,
 } from '../../core';
@@ -414,7 +415,8 @@ export class ViewDetailPage {
   });
 
   // ── query ──
-  private readonly queryCtx = computed(() => ({}));
+  /** Status sorts and groups follow the workspace's status order. */
+  private readonly queryCtx = computed<QueryContext>(() => ({ statuses: this.store.settings().statuses }));
   protected readonly rows = computed<Queryable[]>(() => {
     const v = this.view();
     if (!v) return [];
