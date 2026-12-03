@@ -2,7 +2,13 @@ import { inject } from '@angular/core';
 import { Router, type Route, type Routes, type ActivatedRouteSnapshot } from '@angular/router';
 import { AppShell } from './layout/app-shell';
 import { guestRouteGuard } from './layout/guest-guard';
-import { authGuard, guestGuard, launchGuard, workspaceGuard } from './core/session/guards';
+import {
+  authenticatedRootGuard,
+  authGuard,
+  guestGuard,
+  launchGuard,
+  workspaceGuard,
+} from './core/session/guards';
 
 /** `/:workspace/<old path>` → `/:workspace/inbox?tab=<tab>`; other query params are dropped. */
 function redirectInbox(path: string, tab: string): Route {
@@ -118,10 +124,11 @@ export const routes: Routes = [
   },
   // PWA entry point (start_url and home-screen shortcuts), see launchGuard.
   { path: 'a/launch', canActivate: [launchGuard], children: [] },
-  // `/` is always the public landing page, regardless of session state.
+  // Signed-out visitors see the public landing; a returning session goes straight into its workspace.
   {
     path: '',
     pathMatch: 'full',
+    canActivate: [authenticatedRootGuard],
     title: 'Trama · Coordination for humans and coding agents',
     loadComponent: () => import('./features/landing/landing-page').then((m) => m.LandingPage),
   },

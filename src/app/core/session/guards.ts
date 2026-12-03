@@ -27,6 +27,14 @@ export const guestGuard: CanActivateFn = async (route) => {
   );
 };
 
+/** Keep the public landing page for signed-out visitors; returning users go straight to their workspace. */
+export const authenticatedRootGuard: CanActivateFn = async () => {
+  const session = inject(SessionStore);
+  const router = inject(Router);
+  await session.init();
+  return session.isAuthenticated() ? router.parseUrl(session.defaultWorkspaceUrl()) : true;
+};
+
 /**
  * On `/:workspaceSlug`: loads that workspace's snapshot (SessionStore.enterWorkspace).
  * Not a member / unknown → /404?workspace=<slug>. Server unreachable → /404?error=1.
