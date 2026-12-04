@@ -1,263 +1,146 @@
 <div align="center">
-
-<a href="https://trama.alessandrobrunoh.it">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/icons/trama-horizontal-white.svg">
-    <img src="public/icons/trama-horizontal-black.svg" alt="Trama" height="64">
-  </picture>
-</a>
-
-### Tasks describe problems. Agents work directly from Tasks.
-
-**Trama is the source-available coordination layer for software teams that work with coding agents.**<br>
-Tasks stay granular. Projects group them, comments keep the context, and artifacts show what the work produced.
-
-[![License: PolyForm Shield](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-1348dc?style=flat-square)](LICENSE)
-[![Angular](https://img.shields.io/badge/Angular-22-dd0031?style=flat-square&logo=angular&logoColor=white)](https://angular.dev)
-[![Rust API](https://img.shields.io/badge/API-Rust-000000?style=flat-square&logo=rust&logoColor=white)](server-rs/README.md)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Rust MCP](https://img.shields.io/badge/MCP-Rust-000000?style=flat-square&logo=rust&logoColor=white)](mcp/README.md)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-2b7fff?style=flat-square)](CONTRIBUTING.md)
-
-[**Live instance**](https://trama.alessandrobrunoh.it) ·
-[Vision](VISION.md) ·
-[Non-goals](NON-GOALS.md) ·
-[API reference](server-rs/docs/api.md) ·
-[MCP server](mcp/README.md) ·
-[Agent skills](skills/README.md) ·
-[Contributing](CONTRIBUTING.md)
-
+  <a href="https://trama.alessandrobrunoh.it">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="public/icons/trama-horizontal-white.svg">
+      <img src="public/icons/trama-horizontal-black.svg" alt="Trama" height="64">
+    </picture>
+  </a>
 </div>
 
----
+# Trama
 
-## Why Trama
+**A shared task tracker for software teams working with coding agents.**
 
-Trama keeps one problem per Task without forcing a session that spans several Tasks into a second project-management object. Work with coding agents needs:
+Give an agent the context it needs to pick up a task, keep decisions where teammates can find them,
+and link the pull requests, builds, and deployments that show what shipped. Trama works alongside
+your editor and Git host instead of copying their transcripts or file edits.
 
-- granular Tasks that can be worked on together without duplicating their status;
-- a **coding agent** does a large part of the work, and delegates to subagents;
-- the change is tied to a Git repository and a project, and the reviewer needs to see what was produced;
-- the *why* behind a choice lives in a chat thread nobody can find in a month.
+[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-1348dc?style=flat-square)](LICENSE)
+[![GitHub releases](https://img.shields.io/github/v/release/alessandrobrunoh/trama?style=flat-square)](https://github.com/alessandrobrunoh/trama/releases)
 
-> **A Task is the unit of work. A session can work across Tasks without a second status to maintain.**
+[**Open the live instance**](https://trama.alessandrobrunoh.it) ·
+[Run locally](#run-locally) · [Connect an agent](#connect-a-coding-agent) ·
+[Self-host](#self-hosting) · [Contribute](#contributing)
 
-Trama keeps Tasks first-class and does not copy what execution tools already hold (transcripts, prompts, file edits): it links to that context. Comments and artifacts preserve only what helps someone understand and continue the work.
+> **Project status:** Trama is early-stage and not yet considered production-ready.
+> It is [source-available](#license) and can be self-hosted.
 
-```text
-  Task            "What is the problem and its context?"
-     │
-     ├── Comments               "What was found, decided or asked?"
-     └── Artifacts              "What did the work produce?"
-     │
-     └── PRs, builds, deployments
-```
+## How it works
 
-The name is Italian for *weft*: the thread that runs across a loom and turns separate strands into one fabric. Read the thesis in [VISION.md](VISION.md) (two pages) and what Trama deliberately does not do in [NON-GOALS.md](NON-GOALS.md). The original long-form write-up is kept as historical background in [docs/vision-detailed.md](docs/vision-detailed.md); it predates the current model.
+1. **Describe the problem.** A Task gives a person or agent the context and desired outcome.
+   Add subtasks when the work needs to be split, or group related Tasks in a Project.
+2. **Work from the Task.** Agents pick up work through MCP, the CLI, or the API. One coding
+   session can cover several Tasks without creating a second status to maintain.
+3. **Leave a record worth reading.** Use comments for findings, questions, and decisions.
+   Attach the results as artifacts, such as a pull request, test report, or deployment.
+4. **Review what needs a person.** The Attention queue surfaces reviews, failing CI, conflicts,
+   and triage without changing where work status is tracked: on the Task.
 
-> **Status:** early-stage and not yet considered production-ready (see [SECURITY.md](SECURITY.md)). The product direction is Task-first; [NON-GOALS.md](NON-GOALS.md) records current scope boundaries.
+For the rationale and scope, see the [vision](VISION.md) and [non-goals](NON-GOALS.md).
 
-## Core ideas
+## What you can do
 
-| Concept | What it is |
+| | |
 |---|---|
-| **Task** | A problem, request or piece of work: bug, feature, incident, tech debt, feedback, idea, security finding. Tasks can have sub-tasks. |
-| **Artifact** | Proof of delivery: pull/merge requests, builds, test reports, designs, deployments, with live CI and review state. |
-| **Attention** | A queue of what needs *human* judgment right now: reviews, failing CI, conflicts, triage. Human attention is the scarce resource. |
-| **Project** | Planning context for Tasks: milestones. It has one optional `repository` (`owner/name` or a URL), which is how a checkout finds its project. Supporting, not core. |
+| **Connect your Git host** | Link pull or merge requests and receive webhooks from GitHub, GitLab, or Bitbucket Cloud. GitHub Enterprise and self-hosted GitLab are supported. |
+| **Bring your coding agent** | Use the MCP server, CLI, or API. Give agents scoped tokens and usage caps, and track their actions in the activity trail. |
+| **Work in the browser** | Find Tasks with search and the command palette, use keyboard shortcuts, and see changes as they happen. |
+| **Bring existing work** | Import Tasks from GitHub Issues or Linear, or link a Task to an external issue. |
+| **Run on your infrastructure** | Deploy the web app, API, and MCP server with Docker Compose and PostgreSQL. |
 
-**One status, one source of truth.** The Task status tracks the work. Nothing else creates a second execution status.
+## Run locally
 
-## Features
+You'll need **Node.js 22.22.3 or later in the 22.x line**, **Rust 1.88+**, and **Docker with Compose**.
 
-**Core**
-
-- **Task-first work.** Sub-tasks, comments and artifacts are available from the Task when needed.
-- **Humans and agents as actors.** Agents are first-class members with scoped tokens, usage caps and an auditable activity trail. Accountability stays with a human.
-- **Git integrations**: GitHub, GitLab and Bitbucket Cloud, including self-hosted GitLab and GitHub Enterprise. Link PRs and receive webhooks.
-- **MCP server** (Rust) for Claude, Cursor, VS Code or any MCP client: <!-- mcp-tools-count:start -->22 task-oriented tools by default (the `core` profile; the whole catalog stays one switch away)<!-- mcp-tools-count:end -->. Everything else is one `list_capabilities` away, or switch to `TRAMA_MCP_PROFILE=full`. Plus a **CLI** with the same commands, always on the full catalog.
-- **Agent skills** that teach a coding agent how to pick up work, report progress and triage.
-- **Live updates** over SSE, a command palette, keyboard shortcuts, search, roles and API tokens with narrow scopes.
-- **Self-hosting first**: one PostgreSQL, three small images, no large infrastructure stack.
-
-**Supporting (scope under review, see [NON-GOALS.md](NON-GOALS.md))**
-
-- Projects with milestones, saved views, outgoing webhooks, notifications (in-app and email), an installable PWA.
-- Importing tasks from GitHub Issues or Linear, and linking a Task to an external issue.
-- An optional built-in assistant and "suggest improvements" for any OpenAI-compatible model. Off by default; keys stay on the server.
-- Statistics, a timeline, a roadmap page and marketing pages exist in the app today and are proposed for removal or merging.
-
-**Not built yet:** importing from Jira, and guided onboarding.
-
-## How it fits together
-
-```mermaid
-flowchart LR
-  subgraph Clients
-    U[Browser<br/>Angular SPA]
-    A[Coding agents<br/>Claude · Cursor · Codex…]
-  end
-
-  A -- "MCP (Streamable HTTP)" --> M[trama-mcp<br/>Rust]
-  M -- "REST + API key" --> S
-  U -- "REST + SSE<br/>cookie session" --> S[trama-server<br/>Rust]
-  S --> P[(PostgreSQL)]
-  G[GitHub · GitLab · Bitbucket] -- webhooks --> S
-  S -. "optional" .-> L[OpenAI-compatible<br/>LLM]
-```
-
-The MCP server holds **no data and no secrets**. Each client connects with its own API key, and the API stays the only authority: permissions, roles and usage caps are enforced there.
-
-## Quick start
-
-**Requirements:** Node.js 22+, a Rust toolchain (1.88+) and Docker (for PostgreSQL).
+**1. Start PostgreSQL and the API.** From a terminal:
 
 ```bash
 git clone https://github.com/alessandrobrunoh/trama.git
 cd trama
-
-# 1. API: Postgres, migrations and a seeded demo workspace
-docker compose -f server-rs/docker-compose.dev.yml up -d --wait   # PostgreSQL on localhost:5435
+docker compose -f server-rs/docker-compose.dev.yml up -d --wait
 cp server-rs/.env.example server-rs/.env
-cd server-rs && cargo run      # http://localhost:3000/api
-cd ..
+cd server-rs
+cargo run
+```
 
-# 2. Web app (in another terminal, from the repo root)
+PostgreSQL listens on `localhost:5435` and the API is at `http://localhost:3000/api`.
+On first run, the API runs migrations and seeds an empty database with demo data.
+
+**2. Start the web app.** In another terminal, from the repository root:
+
+```bash
 npm install
-npm start              # http://localhost:4300
+npm start
 ```
 
-Open <http://localhost:4300> and sign in with the seeded demo account:
+Open [localhost:4300](http://localhost:4300) and sign in to the `acme` demo workspace
+with `demo@trama.dev` / `trama-demo`. To skip demo data on a fresh database, set
+`SEED_DEMO=false` in `server-rs/.env` before starting the API.
 
-```text
-demo@trama.dev  /  trama-demo      (workspace: acme)
-```
+## Connect a coding agent
 
-Set `SEED_DEMO=false` to start with an empty database instead.
+Create a scoped token under **Settings → API tokens**. Give the agent only the permissions it needs.
 
-### Connect a coding agent
-
-Create a key in **Settings → API tokens**, then:
-
-```bash
-# MCP server (local: cd mcp && TRAMA_API_URL=http://localhost:3000/api cargo run)
-claude mcp add --transport http trama http://localhost:8787/mcp \
-  --header "Authorization: Bearer trm_…"
-
-# Teach the agent how to work in Trama
-mkdir -p ~/.claude/skills && cp -R skills/trama* ~/.claude/skills/
-```
-
-No MCP, or you prefer a shell? The [`trama` CLI](cli/README.md) is one small binary (macOS, Linux, Windows) with the same commands as the MCP tools:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/alessandrobrunoh/trama/main/cli/install/install.sh | sh
-trama login && trama skill install   # sign in, then teach your coding agent the commands
-```
-
-Give agents the narrowest permissions that do the job, and keep the default usage caps. More in [mcp/README.md](mcp/README.md) and [skills/README.md](skills/README.md).
+- **MCP:** Follow the [MCP setup guide](mcp/README.md) to connect Claude Code, Cursor, VS Code,
+  or another MCP client. The server exposes <!-- mcp-tools-count:start -->22 task-oriented tools by default (the `core` profile; the whole catalog stays one switch away)<!-- mcp-tools-count:end -->.
+- **CLI:** Prefer a shell? Install the [`trama` CLI](cli/README.md) for macOS, Linux, or Windows.
+  Run `trama login` to connect and `trama skill install` to install agent skills.
+- **Agent skills:** The [skills guide](skills/README.md) explains how to teach an agent to
+  pick up Tasks, report progress, and record decisions.
 
 ## Self-hosting
 
-Three images, one Postgres:
+The [self-hosting guide](docs/self-hosting.md) walks through a Docker Compose deployment with
+Caddy, PostgreSQL, and three Trama images: the web app, API, and MCP server. It covers configuration,
+HTTPS, upgrades, backups, and rollback. You don't need Traefik or a fixed domain for a local trial.
 
-| Image | Serves |
-|---|---|
-| `ghcr.io/alessandrobrunoh/trama-frontend` | the Angular app (nginx, unprivileged) |
-| `ghcr.io/alessandrobrunoh/trama-server` | the API |
-| `ghcr.io/alessandrobrunoh/trama-mcp` | the MCP server (distroless) |
-
-```bash
-cp server-rs/.env.production.example server-rs/.env.production   # fill in the CHANGE_ME values
-docker compose -f server-rs/docker-compose.yml up -d
-```
-
-All containers run as non-root with `cap_drop: ALL`, `no-new-privileges` and a read-only filesystem. In production the API refuses to boot without `DATABASE_URL` and `TRAMA_ENCRYPTION_KEY` (integration secrets are encrypted at rest with AES-256). To run it yourself without Traefik or a fixed domain, follow [docs/self-hosting.md](docs/self-hosting.md) (`docker-compose.selfhost.yml`). See [docker/README.md](docker/README.md) for the images and the author's own deployment, and [server-rs/docs/ai.md](server-rs/docs/ai.md) to enable the optional AI features.
-
-## Tech stack
-
-| Layer | Built with |
-|---|---|
-| **Web** | Angular 22 (standalone, signals), Tailwind CSS 4, Spartan UI + Angular CDK, Lucide icons, service worker |
-| **API** | Rust, Axum, SeaORM, PostgreSQL, argon2, OpenAPI (utoipa), cargo test + a black-box e2e suite |
-| **MCP** | Rust, Streamable HTTP and stdio, tool catalog generated from the API's permission model |
-| **Delivery** | Multi-stage Docker builds, Traefik, GitHub Container Registry |
-
-## Repository layout
-
-```text
-.
-├── src/            Angular app: core (state, services), features (product areas), shared, ui
-├── server-rs/      Rust API (Cargo workspace, one crate per domain), Dockerfile, compose files, docs/
-├── e2e/            Black-box API tests, run against a built API over HTTP
-├── mcp/            MCP server in Rust (tools.json is the catalog)
-├── cli/            `trama` command line in Rust, generated from the same catalog
-├── skills/         SKILL.md packs that teach agents to work in Trama
-├── contracts/      Shared domain types, synced into the web app by scripts/sync-contracts.mjs
-├── docker/         nginx config and deployment guide
-└── public/         static assets, logos, PWA manifest
-```
+See the [Docker reference](docker/README.md) for image details and the Traefik deployment.
+Review the [security policy](SECURITY.md) before exposing an instance publicly.
 
 ## Development
 
-```bash
-# Web (repo root)
-npm start                 # dev server on :4300, proxies /api to :3000
-npm run build             # production build
-npm test                  # Angular tests
+| Directory | What's there |
+|---|---|
+| [`src/`](src/) | Angular web app with Tailwind CSS |
+| [`server-rs/`](server-rs/) | Rust API built with Axum, SeaORM, and PostgreSQL |
+| [`e2e/`](e2e/) | Black-box API tests over HTTP |
+| [`mcp/`](mcp/) · [`cli/`](cli/) | Rust MCP server and `trama` command-line client |
+| [`contracts/`](contracts/) · [`skills/`](skills/) | Shared domain contracts and agent skills |
 
-# API (server-rs/)
-cargo run                 # dev server on :3000
-cargo test --workspace    # unit and database tests (TEST_DATABASE_URL)
-cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features -- -D warnings
+| Check | Run from | Command |
+|---|---|---|
+| Web production build | Repository root | `npm run build` |
+| Rust formatting | `server-rs/` | `cargo fmt --all --check` |
+| Rust linting | `server-rs/` | `cargo clippy --workspace --all-targets --all-features -- -D warnings` |
+| API tests | `server-rs/` | `cargo test --workspace` |
+| API end-to-end tests | `e2e/` | `npm ci && npm run e2e` |
 
-# Black-box e2e (e2e/): builds and starts the API on a throwaway database
-cd e2e && npm ci && npm run e2e
-```
-
-> Database tests and the e2e suite create and drop their own databases. Never point `TEST_DATABASE_URL` or `E2E_DATABASE_URL` at a server whose other databases you cannot lose.
+Database tests require `TEST_DATABASE_URL`; without it, they're skipped. Database tests and the
+end-to-end suite create and drop test databases, so only point them at a disposable database server.
+See the [API development guide](server-rs/README.md) and [end-to-end test guide](e2e/README.md) for details.
 
 ## Documentation
 
-| | |
-|---|---|
-| [VISION.md](VISION.md) | The thesis and the core model (authoritative, two pages) |
-| [NON-GOALS.md](NON-GOALS.md) | What Trama will not do, and the proposed scope freeze |
-| [docs/vision-detailed.md](docs/vision-detailed.md) | The original long-form vision, kept as historical background (predates the Task-first model) |
-| [server-rs/docs/api.md](server-rs/docs/api.md) | Every route, auth modes, conventions |
-| [server-rs/docs/architecture.md](server-rs/docs/architecture.md) | Request pipeline, crates, extension points |
-| [server-rs/docs/ai.md](server-rs/docs/ai.md) | Configuring the assistant and AI suggestions |
-| [server-rs/docs/upgrading-from-nabla.md](server-rs/docs/upgrading-from-nabla.md) | What still works from the Nabla name |
-| [mcp/README.md](mcp/README.md) | MCP tools, configuration, security notes |
-| [cli/README.md](cli/README.md) | The `trama` command line: install, connect, agent mode |
-| [skills/README.md](skills/README.md) | Agent skills and how to install them |
-| [docs/self-hosting.md](docs/self-hosting.md) | Self-hosting: install, configure, upgrade, backup, rollback |
-| [docker/README.md](docker/README.md) | Images, production stack, registry |
-| [DESIGN.md](DESIGN.md) | Design language and tokens |
+- **Product:** [Vision](VISION.md), [non-goals](NON-GOALS.md), and [design system](DESIGN.md)
+- **API:** [Reference](server-rs/docs/api.md), [architecture](server-rs/docs/architecture.md),
+  and [optional AI features](server-rs/docs/ai.md)
+- **Agents:** [MCP server](mcp/README.md), [CLI](cli/README.md), and [agent skills](skills/README.md)
+- **Operations:** [Self-hosting](docs/self-hosting.md), [Docker images](docker/README.md),
+  and [upgrading from Nabla](server-rs/docs/upgrading-from-nabla.md)
 
 ## Contributing
 
-Trama is early-stage and the architecture is still evolving, so design alignment matters as much as code quality. Small fixes, docs, tests and accessibility improvements can go straight to a pull request. For larger changes touching the Task model, permissions, integrations, MCP or the database schema, please open an issue or discussion first.
+Small fixes, documentation, tests, and accessibility improvements are welcome as pull requests.
+For larger changes to the Task model, permissions, integrations, MCP, or the database schema,
+start with an issue or discussion so we can agree on the approach.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), sign the [CLA](CLA.md) on your first pull request, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). If you find a vulnerability, follow [SECURITY.md](SECURITY.md) rather than opening a public issue.
+Read the [contribution guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md), and
+sign the [Contributor License Agreement](CLA.md) on your first pull request. Report vulnerabilities
+privately using the instructions in [SECURITY.md](SECURITY.md).
 
 ## License
 
-Trama is **source-available** under the [PolyForm Shield License 1.0.0](LICENSE).
-
-| You can | You can't |
-|---|---|
-| Use it, for yourself or inside your company | Use it to build a product or service that competes with Trama |
-| Read, modify and self-host it | Resell it, or offer it as a hosted service in competition with Trama |
-| Fork it and contribute back | Remove the license and notices ([NOTICE](NOTICE)) |
-
-Want to do something the license doesn't allow, such as a commercial or hosted offering? Get in touch for a separate license.
-
-Contributions are welcome. By opening a pull request you agree to the [Contributor License Agreement](CLA.md): you keep your copyright, and the maintainer can distribute your work under this license and under other terms in the future.
-
-This is a summary, not legal advice. The [license text](LICENSE) is what counts.
-
-<div align="center">
-<br>
-<sub>Built for teams where humans and agents ship together.</sub>
-</div>
+Trama is **source-available** under the [PolyForm Shield License 1.0.0](LICENSE), not an OSI-approved
+open-source license. You can read, modify, and self-host the code under its terms, but the license
+restricts uses that compete with Trama. See the [full license](LICENSE) and [notices](NOTICE).
+If your intended use falls outside the license, get in touch about separate terms.
