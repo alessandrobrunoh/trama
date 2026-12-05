@@ -460,6 +460,7 @@ mod tests {
             id: id.unwrap_or(name).to_owned(),
             name: name.to_owned(),
             arguments: args.to_string(),
+            extra_content: None,
         }
     }
 
@@ -673,8 +674,12 @@ mod tests {
 
     #[tokio::test]
     async fn answers_unknown_tools_and_malformed_arguments_without_calling_the_server() {
-        let bad =
-            AiToolCall { id: "bad".into(), name: "create_issue".into(), arguments: "{nope".into() };
+        let bad = AiToolCall {
+            id: "bad".into(),
+            name: "create_issue".into(),
+            arguments: "{nope".into(),
+            extra_content: None,
+        };
         let provider = Script::new(vec![
             turn("", vec![call("rm_rf", &json!({}), None), bad]),
             turn("ok", vec![]),
@@ -697,11 +702,13 @@ mod tests {
                         id: "a".into(),
                         name: "list_issues".into(),
                         arguments: "[1]".into(),
+                        extra_content: None,
                     },
                     AiToolCall {
                         id: "b".into(),
                         name: "list_issues".into(),
                         arguments: "  ".into(),
+                        extra_content: None,
                     },
                     call(
                         "create_issue",

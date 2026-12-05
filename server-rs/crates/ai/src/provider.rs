@@ -98,6 +98,8 @@ pub struct AiToolCall {
     pub name: String,
     /// Raw JSON string, exactly as the model produced it.
     pub arguments: String,
+    /// Opaque provider extension (e.g. Gemini's thought signature), echoed with the call.
+    pub extra_content: Option<Value>,
 }
 
 /// Items of a tool-calling conversation (OpenAI Chat Completions shape).
@@ -371,11 +373,17 @@ fn to_wire_message(message: &AiTurnMessage) -> Value {
         AiTurnMessage::AssistantCalls { content, tool_calls } => json!({
             "role": "assistant",
             "content": content,
-            "tool_calls": tool_calls.iter().map(|c| json!({
-                "id": c.id,
-                "type": "function",
-                "function": { "name": c.name, "arguments": c.arguments },
-            })).collect::<Vec<_>>(),
+            "tool_calls": tool_calls.iter().map(|c| {
+                let mut wire = json!({
+                    "id": c.id,
+                    "type": "function",
+                    "function": { "name": c.name, "arguments": c.arguments },
+                });
+                if let Some(extra_content) = &c.extra_content {
+                    wire["extra_content"] = extra_content.clone();
+                }
+                wire
+            }).collect::<Vec<_>>(),
         }),
         AiTurnMessage::Plain(m) => json!({ "role": m.role.as_str(), "content": m.content }),
     }
@@ -402,7 +410,13 @@ impl TurnState {
             id: String::new(),
             name: String::new(),
             arguments: String::new(),
+            extra_content: None,
         });
+        if let Some(extra_content) =
+            call.and_then(|c| c.get("extra_content")).filter(|v| v.is_object())
+        {
+            current.extra_content = Some(extra_content.clone());
+        }
         if let Some(id) = call.and_then(|c| c.get("id")).and_then(Value::as_str)
             && !id.is_empty()
         {
@@ -660,20 +674,26 @@ mod tests {
 
     #[tokio::test]
     async fn streams_text_deltas_and_reassembles_tool_calls_split_across_chunks_and_lines() {
+        let extra_content = json!({ "google": { "thought_signature": "opaque+signature=" } });
         let lines = vec![
             data(&json!({ "choices": [{ "delta": { "content": "Look" } }] })),
             // a line cut in the middle between two network chunks
             r#"data: {"choices":[{"delta":{"content":"ing"}}]}"#.to_owned(),
             "\n\n".to_owned(),
             data(&json!({ "choices": [{ "delta": { "tool_calls": [
-                { "index": 0, "id": "c1", "function": { "name": "list_", "arguments": "{\"a\"" } }
+                { "index": 0, "id": "c1", "function": { "name": "list_", "arguments": "{\"a\"" },
+                  "extra_content": extra_content }
             ] } }] })),
             data(&json!({ "choices": [{ "delta": { "tool_calls": [
                 { "index": 0, "function": { "name": "issues", "arguments": ":1}" } }
             ] }, "finish_reason": "tool_calls" }] })),
             "data: [DONE]\n\n".to_owned(),
         ];
-        let (provider, fake) = serve(vec![Reply::Sse(lines)]).await;
+        let (provider, fake) = serve(vec![
+            Reply::Sse(lines),
+            Reply::Sse(vec![data(&json!({ "choices": [{ "delta": { "content": "Done" } }] }))]),
+        ])
+        .await;
         let deltas = Mutex::new(Vec::<String>::new());
         let on_text = |d: &str| deltas.lock().unwrap().push(d.to_owned());
         let turn = run(&provider, Some(&on_text)).await.unwrap();
@@ -684,9 +704,23 @@ mod tests {
             vec![AiToolCall {
                 id: "c1".into(),
                 name: "list_issues".into(),
-                arguments: "{\"a\":1}".into()
+                arguments: "{\"a\":1}".into(),
+                extra_content: Some(extra_content.clone()),
             }]
         );
+        let follow_up = [
+            AiMessage::user("hi").into(),
+            AiTurnMessage::AssistantCalls {
+                content: Some(turn.content),
+                tool_calls: turn.tool_calls,
+            },
+            AiTurnMessage::Tool { tool_call_id: "c1".into(), content: "[]".into() },
+        ];
+        let reply = provider
+            .complete_with_tools(&follow_up, &tool(), &Signal::new(), Some("u"), Some(&on_text))
+            .await
+            .unwrap();
+        assert_eq!(reply.content, "Done");
         let seen = fake.seen.lock().unwrap();
         let (headers, sent) = &seen[0];
         assert_eq!(sent["stream"], json!(true));
@@ -694,6 +728,7 @@ mod tests {
         assert_eq!(sent["tools"].as_array().unwrap().len(), 1);
         assert_eq!(sent["tool_choice"], json!("auto"));
         assert_eq!(headers["authorization"], "Bearer k");
+        assert_eq!(seen[1].1["messages"][1]["tool_calls"][0]["extra_content"], extra_content);
     }
 
     #[tokio::test]
@@ -708,7 +743,12 @@ mod tests {
         let turn = run(&provider, None).await.unwrap();
         assert_eq!(
             turn.tool_calls,
-            vec![AiToolCall { id: "c".into(), name: "n".into(), arguments: "{}".into() }]
+            vec![AiToolCall {
+                id: "c".into(),
+                name: "n".into(),
+                arguments: "{}".into(),
+                extra_content: None,
+            }]
         );
         assert_eq!(turn.content, "x");
         assert_eq!(fake.seen.lock().unwrap()[0].1["stream"], json!(false));
@@ -829,6 +869,7 @@ mod tests {
                 id: "c1".into(),
                 name: "n".into(),
                 arguments: "{}".into(),
+                extra_content: None,
             }],
         };
         assert_eq!(
