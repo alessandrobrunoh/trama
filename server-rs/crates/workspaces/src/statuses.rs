@@ -332,7 +332,8 @@ mod tests {
     #[test]
     fn reorder_moves_statuses_and_nothing_else() {
         let entries = default_status_catalog().issue;
-        let order = ["todo", "backlog", "in_progress", "in_review", "done", "canceled"];
+        let order =
+            ["todo", "backlog", "in_progress", "waiting_input", "in_review", "done", "canceled"];
         let next = reordered(&entries, &owned(&order)).unwrap();
         assert_eq!(ids(&next), order);
         for entry in &next {
@@ -365,7 +366,7 @@ mod tests {
         // a type with no status yet follows the last earlier type, wherever it was moved
         let moved: Vec<StatusEntry> =
             entries.iter().filter(|e| e.kind != "in_review").cloned().collect();
-        assert_eq!(insert_at(&moved, "in_review", &flow), 3);
+        assert_eq!(insert_at(&moved, "in_review", &flow), 4);
     }
 
     #[test]
