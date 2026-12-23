@@ -353,7 +353,7 @@ async fn dispatch(
                 workspace,
                 &repo.full_name,
                 &candidate,
-                Some(&connection.host),
+                &connection.host,
             )
             .await?;
             if linked.created == 0 && linked.updated == 0 && linked.issue_keys.is_empty() {
@@ -484,6 +484,7 @@ async fn dispatch(
                 workspace,
                 &repo.full_name,
                 &CiPatch { sha, pr_external_ids: ids, ci },
+                &connection.host,
             )
             .await?;
             if count == 0 {
@@ -813,7 +814,7 @@ async fn process_pr(
         workspace,
         &repo.full_name,
         candidate,
-        Some(&connection.host),
+        &connection.host,
     )
     .await?;
     if linked.created == 0 && linked.updated == 0 && linked.issue_keys.is_empty() {
@@ -869,8 +870,14 @@ async fn process_ci(
     let Some(workspace) = connection.workspace_id.as_deref() else {
         return Ok(accepted("personal connection without a workspace"));
     };
-    let count =
-        trama_integrations::linker::apply_ci(state, workspace, &repo.full_name, &patch).await?;
+    let count = trama_integrations::linker::apply_ci(
+        state,
+        workspace,
+        &repo.full_name,
+        &patch,
+        &connection.host,
+    )
+    .await?;
     if count == 0 {
         Ok(accepted("no matching pull/merge request"))
     } else {

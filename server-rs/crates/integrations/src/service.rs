@@ -591,7 +591,13 @@ async fn save(
     if &row == before {
         return Ok(row);
     }
-    Ok(row.into_active_model().reset_all().update(&state.db).await?)
+    // A new base URL can land on the host and account of another connection of the same owner.
+    let clash = format!("A {} connection for \"{}\" already exists", row.provider, row.account);
+    row.into_active_model()
+        .reset_all()
+        .update(&state.db)
+        .await
+        .map_err(|e| if is_unique_violation(&e) { AppError::conflict(clash) } else { e.into() })
 }
 
 /// Withdraws the credential on purpose: the token is wiped and the status becomes `revoked`

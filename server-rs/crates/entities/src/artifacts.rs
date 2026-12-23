@@ -36,6 +36,7 @@ pub struct Model {
     pub upload_id: Option<String>,
     #[sea_orm(column_name = "legacyWorkstreamKey")]
     pub legacy_workstream_key: Option<String>,
+    pub host: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
