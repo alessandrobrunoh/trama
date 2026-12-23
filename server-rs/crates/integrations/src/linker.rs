@@ -11,9 +11,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use sea_orm::sea_query::OnConflict;
+use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
-    ActiveValue, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect, Set,
+    ActiveValue, ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect,
+    Set,
 };
 use trama_artifacts::{ArtifactInput, service as artifacts_service};
 use trama_auth::member_access::project_hidden;
@@ -180,10 +181,29 @@ fn some<T>(value: Option<T>) -> Patch<T> {
     value.map_or(Patch::Missing, Patch::Value)
 }
 
+/// Rows of `host`, or rows from before hosts were recorded: those have none until the next event
+/// of their PR/MR stamps it ([`stamp_host`]). The migration filled the host of every row whose
+/// url had one, so a NULL host is rare.
+fn on_host(host: &str) -> Condition {
+    Condition::any().add(artifacts::Column::Host.eq(host)).add(artifacts::Column::Host.is_null())
+}
+
+/// Records the git host of an artifact that has none yet.
+async fn stamp_host<C: ConnectionTrait>(db: &C, id: &str, host: &str) -> Result<(), AppError> {
+    artifacts::Entity::update_many()
+        .col_expr(artifacts::Column::Host, Expr::value(host))
+        .filter(artifacts::Column::Id.eq(id))
+        .filter(artifacts::Column::Host.is_null())
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
 /// Links a PR/MR candidate to the issues named by its keys and keeps its artifacts current:
-/// one artifact per issue, found again by (`repository`, kind, external id). `host` is the git
-/// host the event came from (its connection's), for login lookups. `repository` is the
-/// repository's full name, as `artifacts.repository` stores it.
+/// one artifact per issue, found again by (`host`, provider, `repository`, kind, external id).
+/// `host` is the git host the event came from (its connection's), so `team/app !5` on gitlab.com
+/// and on a self-hosted GitLab stay two artifacts; it also scopes login lookups. `repository` is
+/// the repository's full name, as `artifacts.repository` stores it.
 ///
 /// # Errors
 ///
@@ -193,10 +213,16 @@ pub async fn upsert(
     workspace_id: &str,
     repository: &str,
     c: &ArtifactCandidate,
-    host: Option<&str>,
+    host: &str,
 ) -> Result<LinkResult, AppError> {
-    let key = format!("{workspace_id}|{repository}|{}|{}", c.kind.as_str(), c.external_id);
-    serial(key, do_upsert(state, workspace_id, repository, c, host)).await
+    let key = format!(
+        "{workspace_id}|{host}|{}|{repository}|{}|{}",
+        c.provider.as_str(),
+        c.kind.as_str(),
+        c.external_id
+    );
+    // Boxed: the pass is a large future, and every webhook handler awaits it.
+    serial(key, Box::pin(do_upsert(state, workspace_id, repository, c, host))).await
 }
 
 #[allow(clippy::too_many_lines)] // one pass over the targets, as in NestJS
@@ -205,7 +231,7 @@ async fn do_upsert(
     workspace_id: &str,
     repository: &str,
     c: &ArtifactCandidate,
-    host: Option<&str>,
+    host: &str,
 ) -> Result<LinkResult, AppError> {
     let keys_by_issue = key_map(&state.db, workspace_id).await?;
     let is_known = |k: &str| keys_by_issue.contains_key(k);
@@ -221,6 +247,8 @@ async fn do_upsert(
         .filter(artifacts::Column::Repository.eq(repository))
         .filter(artifacts::Column::Kind.eq(c.kind.as_str()))
         .filter(artifacts::Column::ExternalId.eq(c.external_id.as_str()))
+        .filter(artifacts::Column::Provider.eq(c.provider.as_str()))
+        .filter(on_host(host))
         .all(&state.db)
         .await?;
     // a later row for the same issue wins; the order of first appearance is kept
@@ -252,7 +280,7 @@ async fn do_upsert(
     let people = if targets.is_empty() {
         People { actor: ActorRef::system(), reviewers: Vec::new() }
     } else {
-        people(state, workspace_id, c, host).await
+        people(state, workspace_id, c, Some(host)).await
     };
     let provider = ArtifactProvider::parse(c.provider.as_str());
 
@@ -289,6 +317,9 @@ async fn do_upsert(
             if row.updated_at > current.updated_at {
                 result.updated += 1;
             }
+            if current.host.is_none() {
+                stamp_host(&state.db, &row.id, host).await?;
+            }
             row
         } else {
             let row = artifacts_service::create(
@@ -312,6 +343,7 @@ async fn do_upsert(
                 },
             )
             .await?;
+            stamp_host(&state.db, &row.id, host).await?;
             result.created += 1;
             row
         };
@@ -357,8 +389,10 @@ async fn remember_source<C: ConnectionTrait>(
     Ok(())
 }
 
-/// Applies a CI result to the PR/MR artifacts of a commit (by head sha) or listed explicitly.
-/// Returns how many artifacts changed. A failing update is logged and skipped.
+/// Applies a CI result to the PR/MR artifacts of a commit (by head sha) or listed explicitly,
+/// on the git host the event came from: a mirror of the repository on another host shares its
+/// commits but not its CI. Returns how many artifacts changed. A failing update is logged and
+/// skipped.
 ///
 /// # Errors
 ///
@@ -368,6 +402,7 @@ pub async fn apply_ci(
     workspace_id: &str,
     repository: &str,
     patch: &CiPatch,
+    host: &str,
 ) -> Result<u32, AppError> {
     let mut ids: Vec<String> = Vec::new();
     if let Some(sha) = &patch.sha {
@@ -377,13 +412,21 @@ pub async fn apply_ci(
             .filter(artifact_sources::Column::HeadSha.eq(sha.as_str()))
             .all(&state.db)
             .await?;
-        ids.extend(sources.into_iter().map(|s| s.artifact_id));
+        if !sources.is_empty() {
+            let on_this_host = artifacts::Entity::find()
+                .filter(artifacts::Column::Id.is_in(sources.into_iter().map(|s| s.artifact_id)))
+                .filter(on_host(host))
+                .all(&state.db)
+                .await?;
+            ids.extend(on_this_host.into_iter().map(|r| r.id));
+        }
     }
     if !patch.pr_external_ids.is_empty() {
         let rows = artifacts::Entity::find()
             .filter(artifacts::Column::WorkspaceId.eq(workspace_id))
             .filter(artifacts::Column::Repository.eq(repository))
             .filter(artifacts::Column::ExternalId.is_in(patch.pr_external_ids.iter().cloned()))
+            .filter(on_host(host))
             .all(&state.db)
             .await?;
         ids.extend(

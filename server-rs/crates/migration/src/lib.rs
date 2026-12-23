@@ -18,6 +18,7 @@ pub mod m20261202_000001_waiting_input_status;
 pub mod m20261202_000002_oauth;
 pub mod m20261202_000003_sidebar_preferences;
 pub mod m20261202_000004_api_token_requests;
+pub mod m20261222_000001_artifact_host;
 
 /// Every migration, oldest first. Append new ones at the end of the list; never reorder or edit
 /// one that has shipped.
@@ -33,6 +34,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261202_000002_oauth::Migration),
             Box::new(m20261202_000003_sidebar_preferences::Migration),
             Box::new(m20261202_000004_api_token_requests::Migration),
+            Box::new(m20261222_000001_artifact_host::Migration),
         ]
     }
 }

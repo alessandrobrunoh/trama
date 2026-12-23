@@ -370,14 +370,13 @@ pub struct GitlabClient {
 }
 
 impl GitlabClient {
-    /// A client for `base_url` (`None`: gitlab.com).
+    /// A client for `base_url` (`None`: gitlab.com). A base URL already ending in `/api/v4`,
+    /// as people often paste it, is not given a second one.
     #[must_use]
     pub fn new(http: Http, token: impl Into<String>, base_url: Option<&str>) -> Self {
-        Self {
-            http,
-            token: token.into(),
-            api: format!("{}/api/v4", base_url.unwrap_or("https://gitlab.com")),
-        }
+        let base = base_url.unwrap_or("https://gitlab.com").trim_end_matches('/');
+        let base = base.strip_suffix("/api/v4").unwrap_or(base);
+        Self { http, token: token.into(), api: format!("{base}/api/v4") }
     }
 
     async fn call(
@@ -762,6 +761,22 @@ mod tests {
             request.headers.iter().find(|(key, _)| key == "Authorization").unwrap().1,
             "Bearer placeholder-token"
         );
+    }
+
+    #[tokio::test]
+    async fn gitlab_talks_to_api_v4_once_whatever_base_url_is_pasted() {
+        let (http, seen) = http(200, vec![], json!({ "username": "abruno" }));
+        for (base, expected) in [
+            (None, "https://gitlab.com/api/v4/user"),
+            (Some("https://gitlab.acme.dev"), "https://gitlab.acme.dev/api/v4/user"),
+            (Some("https://gitlab.acme.dev/"), "https://gitlab.acme.dev/api/v4/user"),
+            (Some("https://gitlab.acme.dev/api/v4"), "https://gitlab.acme.dev/api/v4/user"),
+            (Some("https://acme.dev/gitlab/api/v4/"), "https://acme.dev/gitlab/api/v4/user"),
+        ] {
+            let client = GitlabClient::new(http.clone(), "tok", base);
+            assert_eq!(client.current_user().await.unwrap(), "abruno");
+            assert_eq!(seen.lock().unwrap().last().unwrap().url, expected);
+        }
     }
 
     #[tokio::test]

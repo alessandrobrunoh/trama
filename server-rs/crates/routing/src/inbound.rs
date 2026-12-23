@@ -408,7 +408,7 @@ async fn place_pull_request(
                 &item.workspace_id,
                 &repo.full_name,
                 &attached,
-                Some(&connection.host),
+                &connection.host,
             )
             .await?;
             return Ok(RoutedPullRequest { placed: false, key: Some(task.key) });
@@ -443,7 +443,7 @@ async fn place_pull_request(
             &workspace_id,
             &repo.full_name,
             candidate,
-            Some(&connection.host),
+            &connection.host,
         )
         .await?;
         return Ok(RoutedPullRequest { placed: false, key: Some(key) });
@@ -510,7 +510,7 @@ async fn place_pull_request(
         &workspace_id,
         &repo.full_name,
         &attached,
-        Some(&connection.host),
+        &connection.host,
     )
     .await
     {

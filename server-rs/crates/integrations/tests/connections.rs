@@ -608,6 +608,44 @@ async fn accepts_a_new_host_with_a_fresh_token_and_an_unchanged_host_without_one
 }
 
 #[tokio::test]
+async fn moving_a_connection_onto_the_host_and_account_of_another_is_a_conflict() {
+    let Some(f) = fx().await else { return };
+    let uri = enterprise(&f).await;
+    let secrets = Secrets::of(&f.w.state).unwrap();
+    integration_connections::ActiveModel {
+        id: Set("ic_2".to_owned()),
+        owner_type: Set("workspace".to_owned()),
+        workspace_id: Set(Some("ws_own".to_owned())),
+        label: Set("GitHub · octo (org)".to_owned()),
+        provider: Set("github".to_owned()),
+        account: Set("octo".to_owned()),
+        host: Set("ghe.example.org".to_owned()),
+        base_url: Set(Some("https://ghe.example.org".to_owned())),
+        secret: Set(Some(secrets.encrypt("tok_octo", "ic_2:secret"))),
+        status: Set("connected".to_owned()),
+        config: Set(json!({})),
+        ..Default::default()
+    }
+    .insert(f.w.db())
+    .await
+    .unwrap();
+
+    let res = f
+        .patch(
+            &f.olivia,
+            &uri,
+            &json!({ "baseUrl": "https://ghe.example.org", "token": "tok_octo" }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.message());
+    assert_eq!(res.message(), "A github connection for \"octo\" already exists");
+    let row =
+        integration_connections::Entity::find_by_id("ic_1").one(f.w.db()).await.unwrap().unwrap();
+    assert_eq!(row.base_url.as_deref(), Some("https://ghe.example.com"));
+    f.w.drop().await;
+}
+
+#[tokio::test]
 async fn refuses_base_urls_that_point_at_internal_addresses_before_contacting_them() {
     let Some(f) = fx().await else { return };
     let uri = enterprise(&f).await;
