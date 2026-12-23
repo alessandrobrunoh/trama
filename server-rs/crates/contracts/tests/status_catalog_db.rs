@@ -27,9 +27,13 @@ async fn loads_the_stored_catalog_or_the_seeds() {
         .unwrap();
 
     let stored = load_status_catalog(&test.db, "ws_1").await;
-    assert_eq!(stored.issue[0].id, "st_ready");
-    assert_eq!(stored.issue[0].color, "#5f6a7a");
-    assert!(stored.issue.iter().any(|e| e.id == "done"));
+    // The types the stored catalog lacks come back around its entry, in workflow order.
+    let ids: Vec<&str> = stored.issue.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["backlog", "st_ready", "in_progress", "waiting_input", "in_review", "done", "canceled"]
+    );
+    assert_eq!(stored.issue[1].color, "#5f6a7a");
     assert_eq!(stored.project, default_status_catalog().project);
 
     assert_eq!(load_status_catalog(&test.db, "ws_2").await, default_status_catalog());

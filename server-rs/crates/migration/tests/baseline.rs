@@ -30,8 +30,9 @@ async fn creates_the_schema_in_an_empty_database() {
 
     Migrator::up(&test.db, None).await.unwrap();
 
-    // 40 domain tables from the baseline, the 2 doc tables, and TypeORM's `migrations`.
-    assert_eq!(public_tables(&test.db).await, 43);
+    // 40 domain tables from the baseline, TypeORM's `migrations`, and the tables added since: 2 for
+    // docs, 3 for OAuth, `sidebar_preferences` and `api_token_requests`.
+    assert_eq!(public_tables(&test.db).await, 48);
     let last = count(
         &test.db,
         &format!("SELECT count(*) FROM migrations WHERE name = '{LAST_TYPEORM_MIGRATION}'"),
@@ -41,7 +42,7 @@ async fn creates_the_schema_in_an_empty_database() {
 
     // Running again is a no-op.
     Migrator::up(&test.db, None).await.unwrap();
-    assert_eq!(public_tables(&test.db).await, 43);
+    assert_eq!(public_tables(&test.db).await, 48);
     test.drop().await;
 }
 
