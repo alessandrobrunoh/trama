@@ -571,7 +571,8 @@ async fn statuses_are_reordered_without_touching_records() {
     .insert(w.db())
     .await
     .unwrap();
-    let order = ["in_progress", "backlog", "todo", "in_review", "done", "canceled"];
+    let order =
+        ["in_progress", "backlog", "todo", "waiting_input", "in_review", "done", "canceled"];
 
     assert_eq!(
         w.send(Req::post(&reorder).session(&p.member).json(json!({ "ids": order }))).await.status,
@@ -619,7 +620,16 @@ async fn statuses_are_reordered_without_touching_records() {
     let after: Vec<String> = listed(&made.body).into_iter().map(|(_, kind)| kind).collect();
     assert_eq!(
         after,
-        ["in_progress", "backlog", "backlog", "todo", "in_review", "done", "canceled"]
+        [
+            "in_progress",
+            "backlog",
+            "backlog",
+            "todo",
+            "waiting_input",
+            "in_review",
+            "done",
+            "canceled"
+        ]
     );
 
     let issue = issues::Entity::find_by_id("i1").one(w.db()).await.unwrap().unwrap();

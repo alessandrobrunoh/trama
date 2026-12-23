@@ -248,7 +248,8 @@ mod tests {
         assert!(err(json!({ "hiddenProjectIds": [1] })).contains("must be a string"));
         assert!(err(json!({ "hiddenProjectIds": [""] })).contains("between 1 and 100"));
         assert!(err(json!({ "hiddenSections": ["banana"] })).contains("one of the following"));
-        let many: Vec<String> = (0..=MAX_SIDEBAR_HIDDEN_PROJECTS).map(|i| format!("pj_{i}")).collect();
+        let many: Vec<String> =
+            (0..=MAX_SIDEBAR_HIDDEN_PROJECTS).map(|i| format!("pj_{i}")).collect();
         assert!(err(json!({ "hiddenProjectIds": many })).contains("no more than 500"));
     }
 }
